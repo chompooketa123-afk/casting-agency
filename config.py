@@ -69,13 +69,6 @@ PROJECT_TYPE_LABEL = {
     "Series": "ซีรีส์", "Movie": "ภาพยนตร์", "Commercial": "โฆษณา",
     "Music_Video": "มิวสิกวิดีโอ", "Fashion_Show": "โชว์แฟชั่น", "Other": "อื่นๆ",
 }
-# ประเภทผลงานใน PORTFOLIO (ต้องตรงกับ CHECK ck_work_type ใน sql/schema.sql)
-WORK_TYPE_LABEL = {
-    "Film": "ภาพยนตร์", "Series": "ซีรีส์/ละคร", "Commercial": "โฆษณา", "Runway": "รันเวย์/แฟชั่นโชว์",
-    "Photoshoot": "ถ่ายแบบ/แคมเปญ", "Music_Video": "มิวสิกวิดีโอ", "Stage": "เวที/ละครเวที",
-    "Online": "ออนไลน์/คอนเทนต์", "Other": "อื่นๆ",
-}
-MAX_WORKS = 20          # ผลงานต่อคน (กันข้อมูลบวม)
 PROJECT_STATUS_LABEL = {
     "Open": "เปิดรับ", "In_Progress": "กำลังดำเนินการ", "Completed": "เสร็จสิ้น", "Cancelled": "ยกเลิก",
 }

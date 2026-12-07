@@ -12,7 +12,6 @@ const L = {
   skillType: { Modeling: 'งานโมเดลลิ่ง', Performance: 'การแสดง', Language: 'ภาษา', Physical: 'ร่างกายและกีฬา', Other: 'ทักษะอื่นๆ' },
   projType: { Series: 'ซีรีส์', Movie: 'ภาพยนตร์', Commercial: 'โฆษณา', Music_Video: 'มิวสิกวิดีโอ', Fashion_Show: 'โชว์แฟชั่น', Other: 'อื่นๆ' },
   projSt: { Open: 'เปิดรับ', In_Progress: 'กำลังดำเนินการ', Completed: 'เสร็จสิ้น', Cancelled: 'ยกเลิก' },
-  work: { Film: 'ภาพยนตร์', Series: 'ซีรีส์/ละคร', Commercial: 'โฆษณา', Runway: 'รันเวย์/แฟชั่นโชว์', Photoshoot: 'ถ่ายแบบ/แคมเปญ', Music_Video: 'มิวสิกวิดีโอ', Stage: 'เวที/ละครเวที', Online: 'ออนไลน์/คอนเทนต์', Other: 'อื่นๆ' },
   body: { Slim: 'เพรียว', Athletic: 'ฟิต/นักกีฬา', Average: 'สมส่วน', Curvy: 'เว้าโค้ง', Plus_Size: 'พลัสไซซ์', Muscular: 'กล้ามเนื้อ' },
   skin: { Fair: 'ขาวอมชมพู', Light: 'ขาวเหลือง', Medium: 'ผิวสองสี', Tan: 'ผิวแทน', Deep: 'ผิวเข้ม' },
   hairC: { Black: 'ดำ', Dark_Brown: 'น้ำตาลเข้ม', Brown: 'น้ำตาล', Light_Brown: 'น้ำตาลอ่อน', Blonde: 'บลอนด์/ทอง', Red: 'แดง/น้ำตาลแดง', Gray: 'เทา/เงิน/ขาว', Dyed: 'ทำสีแฟชั่น' },
@@ -23,7 +22,6 @@ const L = {
 };
 const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const SKILL_TYPES = Object.keys(L.skillType);
-const MAX_WORKS = 20;
 const PROVINCES = ["กรุงเทพมหานคร","กระบี่","กาญจนบุรี","กาฬสินธุ์","กำแพงเพชร","ขอนแก่น","จันทบุรี","ฉะเชิงเทรา","ชลบุรี","ชัยนาท","ชัยภูมิ","ชุมพร","เชียงราย","เชียงใหม่","ตรัง","ตราด","ตาก","นครนายก","นครปฐม","นครพนม","นครราชสีมา","นครศรีธรรมราช","นครสวรรค์","นนทบุรี","นราธิวาส","น่าน","บึงกาฬ","บุรีรัมย์","ปทุมธานี","ประจวบคีรีขันธ์","ปราจีนบุรี","ปัตตานี","พระนครศรีอยุธยา","พะเยา","พังงา","พัทลุง","พิจิตร","พิษณุโลก","เพชรบุรี","เพชรบูรณ์","แพร่","ภูเก็ต","มหาสารคาม","มุกดาหาร","แม่ฮ่องสอน","ยโสธร","ยะลา","ร้อยเอ็ด","ระนอง","ระยอง","ราชบุรี","ลพบุรี","ลำปาง","ลำพูน","เลย","ศรีสะเกษ","สกลนคร","สงขลา","สตูล","สมุทรปราการ","สมุทรสงคราม","สมุทรสาคร","สระแก้ว","สระบุรี","สิงห์บุรี","สุโขทัย","สุพรรณบุรี","สุราษฎร์ธานี","สุรินทร์","หนองคาย","หนองบัวลำภู","อ่างทอง","อำนาจเจริญ","อุดรธานี","อุตรดิตถ์","อุทัยธานี","อุบลราชธานี"];
 
 /* ====================== ตัวช่วยทั่วไป ====================== */
@@ -55,7 +53,7 @@ function fromSnap(s) {
   const db = {
     skills: s.skills, actors: s.actors, projects: s.projects, roles: s.roles, me: null,
     nid: { actor: mx(s.actors.map(a => a.id)) + 1, project: mx(s.projects.map(p => p.id)) + 1, role: mx(s.roles.map(r => r.id)) + 1,
-      pay: mx(s.roles.flatMap(r => r.pay.map(p => p.id))) + 1, work: mx(s.actors.flatMap(a => a.works.map(w => w.id))) + 1 },
+      pay: mx(s.roles.flatMap(r => r.pay.map(p => p.id))) + 1 },
   };
   return db;
 }
@@ -106,6 +104,9 @@ function cleanProfile(p) {
   for (const [k, n, th] of [['line', 50, 'LINE ID'], ['ig', 60, 'Instagram'], ['fb', 120, 'Facebook'], ['tt', 60, 'TikTok']]) {
     const v = String(p[k] || '').trim(); if (v.length > n) fail(`${th} ยาวเกิน ${n} ตัวอักษร`); out[k] = v;
   }
+  /* ลิงก์พอร์ตโฟลิโอ (ACTOR.portfolio_url) ไม่บังคับ แต่ถ้าใส่ต้องเป็นลิงก์ http/https */
+  out.port = String(p.port || '').trim();
+  if (out.port && (!/^https?:\/\/[^\s<>"']+$/i.test(out.port) || out.port.length > 300)) fail('ลิงก์พอร์ตโฟลิโอต้องขึ้นต้นด้วย http:// หรือ https:// (ยาวไม่เกิน 300 ตัวอักษร)');
   if (p.birth) {
     const age = ageOf(p.birth);
     if (age == null || isNaN(age)) fail('วันเกิดไม่ถูกต้อง');
@@ -128,7 +129,7 @@ function cleanProfile(p) {
   return out;
 }
 const cleanBio = b => { b = (b || '').trim(); if (b.length > 500) fail('แนะนำตัวยาวเกิน 500 ตัวอักษร'); return b; };
-function syncVis(a) { if (a.pub && !a.skills.length && !a.works.length) a.pub = false; return a.pub; }
+function syncVis(a) { if (a.pub && !a.skills.length && !a.port) a.pub = false; return a.pub; }
 
 function emailFree(email, id) { if (DB.actors.some(a => a.email === email && a.id !== id)) fail('อีเมลนี้มีคนใช้สมัครแล้ว'); }
 function registerActor(f, skillIds, publish) {
@@ -136,7 +137,7 @@ function registerActor(f, skillIds, publish) {
   const prof = cleanProfile(f), bio = cleanBio(f.bio);
   emailFree(prof.email, null);
   const ids = [...new Set(skillIds)];
-  const a = { id: DB.nid.actor++, name, gender: f.gender || 'Female', status: 'Active', look: (f.look || '').trim(), bio, pub: !!(publish && ids.length), works: [], skills: ids.sort((x, y) => x - y), ...prof };
+  const a = { id: DB.nid.actor++, name, gender: f.gender || 'Female', status: 'Active', look: (f.look || '').trim(), bio, pub: !!(publish && (ids.length || prof.port)), skills: ids.sort((x, y) => x - y), ...prof };
   DB.actors.push(a); save(); return a.id;
 }
 function updateActor(id, f, skillIds) {
@@ -155,44 +156,13 @@ function deleteActor(id) {
   DB.actors = DB.actors.filter(x => x.id !== id);
 }
 function readiness(a) {
-  const r = { hasName: !!(a.name || '').trim(), hasBio: !!a.bio, nSkills: a.skills.length, nWorks: a.works.length, pub: a.pub };
-  r.ready = r.hasName && (r.nSkills > 0 || r.nWorks > 0); return r;
+  const r = { hasName: !!(a.name || '').trim(), hasBio: !!a.bio, nSkills: a.skills.length, hasPort: !!a.port, pub: a.pub };
+  r.ready = r.hasName && (r.nSkills > 0 || r.hasPort); return r;
 }
 function setPublic(id, pub) {
   const a = actorOf(id);
-  if (pub && !readiness(a).ready) fail('ยังเผยแพร่ไม่ได้ ต้องเลือกแท็กทักษะหรือเพิ่มผลงานอย่างน้อย 1 อย่างก่อน');
+  if (pub && !readiness(a).ready) fail('ยังเผยแพร่ไม่ได้ ต้องเลือกแท็กทักษะอย่างน้อย 1 อย่าง หรือใส่ลิงก์พอร์ตโฟลิโอก่อน');
   a.pub = !!pub; save();
-}
-function cleanWork(w) {
-  const title = (w.title || '').trim();
-  if (!title) fail('กรุณากรอกชื่อผลงาน');
-  if (title.length > 150) fail('ชื่อผลงานยาวเกิน 150 ตัวอักษร');
-  if (!L.work[w.type]) fail('ประเภทผลงานไม่ถูกต้อง');
-  const y = Number(w.year);
-  if (!Number.isInteger(y)) fail('ปีของผลงานต้องเป็นตัวเลข');
-  const cy = new Date().getFullYear();
-  if (y < 1980 || y > cy + 1) fail(`ปีของผลงานต้องอยู่ระหว่าง 1980-${cy + 1}`);
-  const role = (w.role || '').trim(); if (role.length > 100) fail('ชื่อบทยาวเกิน 100 ตัวอักษร');
-  const desc = (w.desc || '').trim(); if (desc.length > 500) fail('รายละเอียดผลงานยาวเกิน 500 ตัวอักษร');
-  const url = (w.url || '').trim();
-  if (url && (!/^https?:\/\//i.test(url) || url.length > 300)) fail('ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https:// (ยาวไม่เกิน 300 ตัวอักษร)');
-  return { title, type: w.type, role, year: y, desc, url };
-}
-function addWork(aid, w) {
-  const a = actorOf(aid); if (!a) fail('ไม่พบนักแสดงคนนี้');
-  const c = cleanWork(w);
-  if (a.works.length >= MAX_WORKS) fail(`เพิ่มผลงานได้สูงสุด ${MAX_WORKS} ชิ้น ลบอันเก่าก่อนจึงจะเพิ่มได้`);
-  a.works.push({ id: DB.nid.work++, ...c }); save();
-}
-function updateWork(aid, wid, w) {
-  const a = actorOf(aid), x = a && a.works.find(k => k.id === wid);
-  if (!x) fail('ไม่พบผลงานนี้ในโปรไฟล์ของคุณ');
-  Object.assign(x, cleanWork(w)); save();
-}
-function deleteWork(aid, wid) {
-  const a = actorOf(aid), i = a ? a.works.findIndex(k => k.id === wid) : -1;
-  if (i < 0) fail('ไม่พบผลงานนี้ในโปรไฟล์ของคุณ');
-  a.works.splice(i, 1); const v = syncVis(a); save(); return v;
 }
 function createProject(name, type, client) {
   name = (name || '').trim(); client = (client || '').trim();

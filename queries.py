@@ -8,7 +8,7 @@ queries.py : SQL ทั้งหมดของระบบอยู่ที่
 สารบัญ
   [A] ทักษะ                list_skills
   [B] นักแสดง              register_actor, update_actor, list_actors, ...
-  [B2] โปรไฟล์สาธารณะ/ผลงาน  set_profile_public, add_work, delete_work, ... (คนที่ซ่อนอยู่ คนอื่นจะไม่เห็น)
+  [B2] โปรไฟล์สาธารณะ      set_profile_public, set_portfolio_url (คนที่ซ่อนอยู่ คนอื่นจะไม่เห็น)
   [C] โปรเจกต์             create_project, list_projects, update_project_status
   [D] จับคู่นักแสดง         find_matching_actors, explain_excluded   <-- หัวใจของระบบ
   [E] บทบาท (ROLE)         create_role, respond_to_role, cancel_role, ...
@@ -24,7 +24,7 @@ from decimal import Decimal
 
 from config import (BUSY_ROLE_STATUSES, BODY_TYPE_LABEL, SKIN_TONE_LABEL, HAIR_COLOR_LABEL,
                     HAIR_LENGTH_LABEL, HAIR_TEXTURE_LABEL, EYE_COLOR_LABEL, CLOTHING_SIZES,
-                    EXPERIENCE_LABEL, PROVINCES, WORK_TYPE_LABEL, MAX_WORKS)
+                    EXPERIENCE_LABEL, PROVINCES)
 from db import query, execute, transaction
 
 
@@ -84,6 +84,8 @@ PROFILE_FIELDS = {
     # ช่องทางติดต่อ
     "phone": ("phone", None), "email": ("email", None),
     "line_id": ("text", 50), "instagram": ("text", 60), "facebook": ("text", 120), "tiktok": ("text", 60),
+    # ลิงก์พอร์ตโฟลิโอ (ค่าเดียวต่อคน)
+    "portfolio_url": ("url", 300),
 }
 _PROFILE_NOT_NULL = {"has_tattoo": False, "has_piercing": False, "can_travel": False,
                      "experience_level": "Beginner"}
@@ -92,9 +94,11 @@ REQUIRED_FIELDS = ("birth_date", "height_cm", "phone", "email")
 _FIELD_TH = {"height_cm": "ส่วนสูง", "weight_kg": "น้ำหนัก", "bust_chest_in": "รอบอก",
              "waist_in": "รอบเอว", "hip_in": "รอบสะโพก", "shoe_size_eu": "เบอร์รองเท้า",
              "birth_date": "วันเกิด", "phone": "เบอร์โทร", "email": "อีเมล", "line_id": "LINE ID",
-             "instagram": "Instagram", "facebook": "Facebook", "tiktok": "TikTok"}
+             "instagram": "Instagram", "facebook": "Facebook", "tiktok": "TikTok",
+             "portfolio_url": "ลิงก์พอร์ตโฟลิโอ"}
 _PHONE_RE = re.compile(r"^0[0-9]{8,9}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_URL_RE = re.compile(r"^https?://[^\s<>\"']+$", re.I)
 
 
 def clean_phone(v):
@@ -131,6 +135,10 @@ def clean_profile(profile):
             out[col] = clean_phone(v)
         elif kind == "email":
             out[col] = clean_email(v)
+        elif kind == "url":
+            if len(v) > rule or not _URL_RE.match(v):
+                raise BusinessError(f"{_FIELD_TH[col]} ต้องขึ้นต้นด้วย http:// หรือ https:// (ยาวไม่เกิน {rule} ตัวอักษร)")
+            out[col] = v
         elif kind == "text":
             if len(v) > rule:
                 raise BusinessError(f"{_FIELD_TH[col]} ยาวเกิน {rule} ตัวอักษร")
@@ -174,18 +182,18 @@ def _clean_bio(bio):
 
 
 def _sync_visibility(tx, actor_id):
-    """รักษากฎ 'ไม่ได้ใส่อะไร = คนอื่นไม่เห็น' : ถ้าโปรไฟล์ยังเปิดอยู่แต่ไม่เหลือทั้งทักษะและผลงาน ให้ปิดเอง
+    """รักษากฎ 'ไม่ได้ใส่อะไร = คนอื่นไม่เห็น' : ถ้าโปรไฟล์ยังเปิดอยู่แต่ไม่เหลือทักษะและไม่มีลิงก์พอร์ต ให้ปิดเอง
     คืนค่า is_public ล่าสุด"""
     tx.execute(
         "UPDATE ACTOR SET is_public = 0 WHERE actor_id = %s AND is_public = 1 "
-        "AND NOT EXISTS (SELECT 1 FROM ACTOR_SKILL WHERE actor_id = %s) "
-        "AND NOT EXISTS (SELECT 1 FROM PORTFOLIO WHERE actor_id = %s)", (actor_id, actor_id, actor_id))
+        "AND (portfolio_url IS NULL OR portfolio_url = '') "
+        "AND NOT EXISTS (SELECT 1 FROM ACTOR_SKILL WHERE actor_id = %s)", (actor_id, actor_id))
     rows = tx.query("SELECT is_public FROM ACTOR WHERE actor_id=%s", (actor_id,))
     return bool(rows and rows[0]["is_public"])
 
 
 # ---------------------------------------------------------------------
-# รูปโปรไฟล์ (ตาราง ACTOR_PHOTO + ACTOR.photo_ver)
+# รูปโปรไฟล์ (คอลัมน์ ACTOR.photo + ACTOR.photo_ver)
 #   หน้าเว็บย่อรูปเป็น JPEG ขนาดเล็กก่อนส่งมา ที่นี่ตรวจซ้ำว่าเป็นรูปจริง ไม่ใหญ่เกิน แล้วค่อยเก็บ
 # ---------------------------------------------------------------------
 MAX_PHOTO_CHARS = 150_000          # ความยาวข้อความ base64 สูงสุด (รูปที่ย่อแล้วอยู่ราว 30-110 KB)
@@ -222,18 +230,15 @@ def _photo_ver(ver):
 
 
 def _store_photo(tx, actor_id, photo, ver):
-    tx.execute("INSERT INTO ACTOR_PHOTO (actor_id, photo) VALUES (%s, %s) "
-               "ON DUPLICATE KEY UPDATE photo = VALUES(photo), updated_at = CURRENT_TIMESTAMP", (actor_id, photo))
-    tx.execute("UPDATE ACTOR SET photo_ver = %s WHERE actor_id = %s", (ver, actor_id))
+    tx.execute("UPDATE ACTOR SET photo = %s, photo_ver = %s WHERE actor_id = %s", (photo, ver, actor_id))
 
 
 def _drop_photo(tx, actor_id):
-    tx.execute("DELETE FROM ACTOR_PHOTO WHERE actor_id = %s", (actor_id,))
-    tx.execute("UPDATE ACTOR SET photo_ver = 0 WHERE actor_id = %s", (actor_id,))
+    tx.execute("UPDATE ACTOR SET photo = NULL, photo_ver = 0 WHERE actor_id = %s", (actor_id,))
 
 
 def set_actor_photo(actor_id, photo, ver=None):
-    """ปุ่ม 'เลือกรูป' ในหน้าโปรไฟล์ : REPLACE รูปของนักแสดง (ACTOR_PHOTO) + ขยับ ACTOR.photo_ver  คืนเลขเวอร์ชันใหม่"""
+    """ปุ่ม 'เลือกรูป' ในหน้าโปรไฟล์ : UPDATE ACTOR.photo + ขยับ ACTOR.photo_ver  คืนเลขเวอร์ชันใหม่"""
     photo, ver = clean_photo(photo), _photo_ver(ver)
     with transaction() as tx:
         if not tx.query("SELECT 1 AS x FROM ACTOR WHERE actor_id = %s", (actor_id,)):
@@ -243,7 +248,7 @@ def set_actor_photo(actor_id, photo, ver=None):
 
 
 def clear_actor_photo(actor_id):
-    """ปุ่ม 'ลบรูป' : DELETE จาก ACTOR_PHOTO + ตั้ง ACTOR.photo_ver = 0 (หน้าเว็บกลับไปใช้ภาพวาดตัวแทน)"""
+    """ปุ่ม 'ลบรูป' : UPDATE ACTOR.photo = NULL + photo_ver = 0 (หน้าเว็บกลับไปใช้ภาพวาดตัวแทน)"""
     with transaction() as tx:
         _drop_photo(tx, actor_id)
 
@@ -259,8 +264,8 @@ def get_photos(actor_ids):
     ids = ids[:MAX_PHOTOS_PER_CALL]
     if not ids:
         return {}
-    rows = query("SELECT p.actor_id, p.photo, a.photo_ver FROM ACTOR_PHOTO p JOIN ACTOR a ON a.actor_id = p.actor_id "
-                 f"WHERE p.actor_id IN ({_marks(ids)})", ids, log=False)
+    rows = query("SELECT actor_id, photo, photo_ver FROM ACTOR "
+                 f"WHERE photo IS NOT NULL AND actor_id IN ({_marks(ids)})", ids, log=False)
     return {str(r["actor_id"]): {"ver": int(r["photo_ver"]), "url": r["photo"]} for r in rows}
 
 
@@ -281,8 +286,8 @@ def register_actor(full_name, gender, appearance_detail, skill_ids, profile=None
                    photo=None, photo_ver=None):
     """ปุ่ม 'สมัครเป็นนักแสดง' : INSERT ACTOR แล้ว INSERT ACTOR_SKILL หลายแถว (ใน transaction เดียว)
     profile = dict รูปลักษณ์ (ส่วนสูง สีผม ฯลฯ) ถ้าไม่ส่งมาก็ปล่อยว่าง
-    publish = ขอเปิดโปรไฟล์ให้คนอื่นเห็นทันที แต่จะเปิดให้ก็ต่อเมื่อมีทักษะอย่างน้อย 1 อย่าง
-    photo = รูปโปรไฟล์ (data URL) ไม่บังคับ ถ้ามีจะ INSERT ACTOR_PHOTO ใน transaction เดียวกัน"""
+    publish = ขอเปิดโปรไฟล์ให้คนอื่นเห็นทันที แต่จะเปิดให้ก็ต่อเมื่อมีทักษะอย่างน้อย 1 อย่าง หรือมีลิงก์พอร์ต
+    photo = รูปโปรไฟล์ (data URL) ไม่บังคับ ถ้ามีจะ UPDATE ACTOR.photo ใน transaction เดียวกัน"""
     full_name = (full_name or "").strip()
     _check_name_gender(full_name, gender)
     prof = clean_profile(profile)
@@ -290,7 +295,7 @@ def register_actor(full_name, gender, appearance_detail, skill_ids, profile=None
     skill_ids = sorted(set(skill_ids))
     cols = ["full_name", "gender", "actor_status", "appearance_detail", "bio", "is_public"] + list(prof)
     vals = [full_name, gender, "Active", (appearance_detail or "").strip() or None, _clean_bio(bio),
-            1 if (publish and skill_ids) else 0] + list(prof.values())
+            1 if (publish and (skill_ids or prof.get("portfolio_url"))) else 0] + list(prof.values())
     with transaction() as tx:
         _check_email_free(tx, prof["email"])
         _, actor_id = tx.execute(
@@ -307,7 +312,7 @@ def update_actor(actor_id, full_name, gender, actor_status, appearance_detail, s
     """ปุ่ม 'บันทึกโปรไฟล์' : UPDATE ACTOR + ลบทักษะเก่า + ใส่ทักษะใหม่ (transaction เดียว)
     ถ้าไม่ส่ง profile มา จะไม่แตะคอลัมน์รูปลักษณ์ / ไม่ส่ง bio มา จะไม่แตะคำแนะนำตัว
     photo: ไม่ส่งมา = ไม่แตะรูป / None = ลบรูป / data URL = เปลี่ยนรูป
-    คืน True/False = หลังบันทึกแล้วโปรไฟล์ยังเปิดให้คนอื่นเห็นอยู่ไหม (ลบทักษะหมดและไม่มีผลงาน = ปิดเอง)"""
+    คืน True/False = หลังบันทึกแล้วโปรไฟล์ยังเปิดให้คนอื่นเห็นอยู่ไหม (ลบทักษะหมดและไม่มีลิงก์พอร์ต = ปิดเอง)"""
     full_name = (full_name or "").strip()
     _check_name_gender(full_name, gender)
     if photo is not _KEEP and photo is not None:
@@ -341,7 +346,7 @@ def delete_actor(actor_id):
     ลบได้เฉพาะคนที่ยังไม่เคยมีบทใน ROLE เลย เพราะ
       - ACTED_BY : ROLE (1,1) -- ทุกบทต้องมีนักแสดงเสมอ ถ้าลบนักแสดง บทจะไม่มีเจ้าของ (FK fk_role_actor ไม่ยอมอยู่แล้ว)
       - ประวัติงวดจ่ายเงินต้องเก็บไว้ (วัตถุประสงค์ข้อ 3) คนที่เคยมีงานให้เปลี่ยนเป็น Inactive หรือซ่อนโปรไฟล์แทน
-    ลำดับ: ลบตารางลูกก่อน (ACTOR_SKILL, PORTFOLIO, ACTOR_PHOTO) แล้วค่อยลบ ACTOR ใน transaction เดียว"""
+    ลำดับ: ลบตารางลูกก่อน (ACTOR_SKILL) แล้วค่อยลบ ACTOR ใน transaction เดียว (รูปและลิงก์พอร์ตอยู่ในแถว ACTOR หายไปพร้อมกัน)"""
     with transaction() as tx:
         if not tx.query("SELECT actor_id FROM ACTOR WHERE actor_id = %s FOR UPDATE", (actor_id,)):
             raise BusinessError("ไม่พบนักแสดงคนนี้")
@@ -350,14 +355,12 @@ def delete_actor(actor_id):
             raise BusinessError(f"ลบไม่ได้ เพราะมีประวัติงาน {n} บท (ต้องเก็บไว้ตรวจสอบการจ่ายเงิน) "
                                 "ให้เปลี่ยนสถานะเป็นพักงาน หรือกดซ่อนโปรไฟล์แทน")
         tx.execute("DELETE FROM ACTOR_SKILL WHERE actor_id = %s", (actor_id,))
-        tx.execute("DELETE FROM PORTFOLIO   WHERE actor_id = %s", (actor_id,))
-        tx.execute("DELETE FROM ACTOR_PHOTO WHERE actor_id = %s", (actor_id,))
         tx.execute("DELETE FROM ACTOR       WHERE actor_id = %s", (actor_id,))
 
 
 # =====================================================================
-# [B2] โปรไฟล์สาธารณะ + ผลงาน  (ตาราง ACTOR.is_public, PORTFOLIO)
-#   กติกา: คนอื่นเห็นนักแสดงก็ต่อเมื่อ is_public = 1 และ is_public ตั้งได้เมื่อมีทักษะหรือผลงานอย่างน้อย 1 อย่าง
+# [B2] โปรไฟล์สาธารณะ + ลิงก์พอร์ต  (คอลัมน์ ACTOR.is_public, ACTOR.portfolio_url)
+#   กติกา: คนอื่นเห็นนักแสดงก็ต่อเมื่อ is_public = 1 และ is_public ตั้งได้เมื่อมีทักษะอย่างน้อย 1 อย่าง หรือมีลิงก์พอร์ต
 #   ทุกคำสั่งฝั่งผู้จัดงาน (แคตตาล็อก ค้นหา จับคู่ หน้าแรก) กรอง a.is_public = 1 ใน SQL
 # =====================================================================
 _PUBLIC = " AND a.is_public = 1"
@@ -366,106 +369,56 @@ _PUBLIC = " AND a.is_public = 1"
 def profile_readiness(actor_id):
     """เช็กว่าโปรไฟล์พร้อมเผยแพร่ไหม -> dict  (ใช้โชว์เช็กลิสต์ในหน้า 'โปรไฟล์ของฉัน')"""
     r = query(
-        "SELECT a.full_name, a.bio, a.is_public, "
-        " (SELECT COUNT(*) FROM ACTOR_SKILL k WHERE k.actor_id=a.actor_id) AS n_skills, "
-        " (SELECT COUNT(*) FROM PORTFOLIO w WHERE w.actor_id=a.actor_id) AS n_works "
+        "SELECT a.full_name, a.bio, a.is_public, a.portfolio_url, "
+        " (SELECT COUNT(*) FROM ACTOR_SKILL k WHERE k.actor_id=a.actor_id) AS n_skills "
         "FROM ACTOR a WHERE a.actor_id=%s", (actor_id,))
     if not r:
         raise BusinessError("ไม่พบนักแสดงคนนี้")
     r = r[0]
     out = {"has_name": bool((r["full_name"] or "").strip()), "has_bio": bool(r["bio"]),
-           "n_skills": r["n_skills"], "n_works": r["n_works"], "is_public": bool(r["is_public"])}
-    out["ready"] = out["has_name"] and (out["n_skills"] > 0 or out["n_works"] > 0)
+           "n_skills": r["n_skills"], "has_portfolio": bool(r["portfolio_url"]), "is_public": bool(r["is_public"])}
+    out["ready"] = out["has_name"] and (out["n_skills"] > 0 or out["has_portfolio"])
     return out
 
 
 def set_profile_public(actor_id, public):
     """ปุ่ม 'เผยแพร่โปรไฟล์' / 'ซ่อนโปรไฟล์' : UPDATE ACTOR.is_public
-    เปิดได้เมื่อมีชื่อ และมีทักษะหรือผลงานอย่างน้อย 1 อย่าง (ถ้าไม่ได้ใส่อะไรเลย คนอื่นจะไม่เห็น)"""
+    เปิดได้เมื่อมีชื่อ และมีทักษะอย่างน้อย 1 อย่างหรือมีลิงก์พอร์ต (ถ้าไม่ได้ใส่อะไรเลย คนอื่นจะไม่เห็น)"""
     if public:
         r = profile_readiness(actor_id)
         if not r["ready"]:
-            raise BusinessError("ยังเผยแพร่ไม่ได้ ต้องเลือกแท็กทักษะหรือเพิ่มผลงานอย่างน้อย 1 อย่างก่อน")
+            raise BusinessError("ยังเผยแพร่ไม่ได้ ต้องเลือกแท็กทักษะอย่างน้อย 1 อย่าง หรือใส่ลิงก์พอร์ตโฟลิโอก่อน")
     execute("UPDATE ACTOR SET is_public=%s WHERE actor_id=%s", (1 if public else 0, actor_id))
 
 
-_URL_RE = re.compile(r"^https?://[^\s<>\"']+$", re.I)
-
-
-def _clean_work(title, work_type, role_played, work_year, description, link_url):
-    title = (title or "").strip()
-    if not title:
-        raise BusinessError("กรุณากรอกชื่อผลงาน")
-    if len(title) > 150:
-        raise BusinessError("ชื่อผลงานยาวเกิน 150 ตัวอักษร")
-    if work_type not in WORK_TYPE_LABEL:
-        raise BusinessError("ประเภทผลงานไม่ถูกต้อง")
-    try:
-        work_year = int(work_year)
-    except (TypeError, ValueError):
-        raise BusinessError("ปีของผลงานต้องเป็นตัวเลข")
-    if not 1980 <= work_year <= date.today().year + 1:
-        raise BusinessError(f"ปีของผลงานต้องอยู่ระหว่าง 1980-{date.today().year + 1}")
-    role_played = (role_played or "").strip() or None
-    description = (description or "").strip() or None
-    link_url = (link_url or "").strip() or None
-    if role_played and len(role_played) > 100:
-        raise BusinessError("ชื่อบทยาวเกิน 100 ตัวอักษร")
-    if description and len(description) > 500:
-        raise BusinessError("รายละเอียดผลงานยาวเกิน 500 ตัวอักษร")
-    if link_url and (len(link_url) > 300 or not _URL_RE.match(link_url)):
-        raise BusinessError("ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https:// (ยาวไม่เกิน 300 ตัวอักษร)")
-    return [title, work_type, role_played, work_year, description, link_url]
-
-
-def list_works(actor_id):
-    """ผลงานของนักแสดง เรียงปีล่าสุดก่อน (ตาราง PORTFOLIO)"""
-    return query("SELECT work_id, title, work_type, role_played, work_year, description, link_url "
-                 "FROM PORTFOLIO WHERE actor_id=%s ORDER BY work_year DESC, work_id DESC", (actor_id,))
-
-
-def add_work(actor_id, title, work_type, role_played, work_year, description=None, link_url=None):
-    """ปุ่ม 'เพิ่มผลงาน' : INSERT PORTFOLIO (สูงสุด MAX_WORKS ชิ้นต่อคน)"""
-    vals = _clean_work(title, work_type, role_played, work_year, description, link_url)
+def set_portfolio_url(actor_id, url):
+    """ปุ่ม 'บันทึกลิงก์พอร์ต' (เวอร์ชัน classic) : UPDATE ACTOR.portfolio_url  ค่าว่าง = ลบลิงก์
+    คืน is_public ล่าสุด (ลบลิงก์แล้วไม่มีทักษะเหลือ = ระบบซ่อนโปรไฟล์ให้เอง)"""
+    url = (url or "").strip() or None
+    if url and (len(url) > 300 or not _URL_RE.match(url)):
+        raise BusinessError("ลิงก์พอร์ตโฟลิโอต้องขึ้นต้นด้วย http:// หรือ https:// (ยาวไม่เกิน 300 ตัวอักษร)")
     with transaction() as tx:
-        owner = tx.query("SELECT actor_id FROM ACTOR WHERE actor_id=%s FOR UPDATE", (actor_id,))
-        if not owner:
+        n, _ = tx.execute("UPDATE ACTOR SET portfolio_url=%s WHERE actor_id=%s", (url, actor_id))
+        if n == 0 and not tx.query("SELECT 1 AS x FROM ACTOR WHERE actor_id=%s", (actor_id,)):
             raise BusinessError("ไม่พบนักแสดงคนนี้")
-        n = tx.query("SELECT COUNT(*) AS n FROM PORTFOLIO WHERE actor_id=%s", (actor_id,))[0]["n"]
-        if n >= MAX_WORKS:
-            raise BusinessError(f"เพิ่มผลงานได้สูงสุด {MAX_WORKS} ชิ้น ลบอันเก่าก่อนจึงจะเพิ่มได้")
-        _, work_id = tx.execute(
-            "INSERT INTO PORTFOLIO (title, work_type, role_played, work_year, description, link_url, actor_id) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s)", vals + [actor_id])
-    return work_id
-
-
-def update_work(actor_id, work_id, title, work_type, role_played, work_year, description=None, link_url=None):
-    """ปุ่ม 'บันทึกการแก้ผลงาน' : UPDATE PORTFOLIO (แก้ได้เฉพาะผลงานของตัวเอง)"""
-    vals = _clean_work(title, work_type, role_played, work_year, description, link_url)
-    n, _ = execute(
-        "UPDATE PORTFOLIO SET title=%s, work_type=%s, role_played=%s, work_year=%s, description=%s, link_url=%s "
-        "WHERE work_id=%s AND actor_id=%s", vals + [work_id, actor_id])
-    if n == 0 and not query("SELECT 1 FROM PORTFOLIO WHERE work_id=%s AND actor_id=%s", (work_id, actor_id)):
-        raise BusinessError("ไม่พบผลงานนี้ในโปรไฟล์ของคุณ")
-
-
-def delete_work(actor_id, work_id):
-    """ปุ่ม 'ลบผลงาน' : DELETE PORTFOLIO แล้วเช็กว่าโปรไฟล์ยังมีอะไรให้โชว์ไหม คืน is_public ล่าสุด"""
-    with transaction() as tx:
-        n, _ = tx.execute("DELETE FROM PORTFOLIO WHERE work_id=%s AND actor_id=%s", (work_id, actor_id))
-        if n == 0:
-            raise BusinessError("ไม่พบผลงานนี้ในโปรไฟล์ของคุณ")
         return _sync_visibility(tx, actor_id)
 
 
-# รายการคอลัมน์ที่ดึงมาแสดงการ์ด/โปรไฟล์ : ทุกคอลัมน์ของ ACTOR + อายุ + ทักษะ (รวมเป็นข้อความ)
+# คอลัมน์ของ ACTOR ที่อ่านมาแสดงผล = ทุกคอลัมน์ยกเว้น photo (รูปเป็นข้อความยาว โหลดแยกด้วย get_photos)
+ACTOR_COLUMNS = (
+    "actor_id", "full_name", "gender", "actor_status", "appearance_detail",
+    "phone", "email", "line_id", "instagram", "facebook", "tiktok",
+    "birth_date", "height_cm", "weight_kg", "bust_chest_in", "waist_in", "hip_in", "shoe_size_eu", "clothing_size",
+    "body_type", "skin_tone", "hair_color", "hair_length", "hair_texture", "eye_color", "has_tattoo", "has_piercing",
+    "experience_level", "province", "can_travel", "bio", "is_public", "portfolio_url", "photo_ver",
+)
+
+# รายการคอลัมน์ที่ดึงมาแสดงการ์ด/โปรไฟล์ : คอลัมน์ของ ACTOR (ไม่เอารูป) + อายุ + ทักษะ (รวมเป็นข้อความ)
 _ACTOR_COLS = (
-    "a.*, TIMESTAMPDIFF(YEAR, a.birth_date, CURDATE()) AS age, "
+    ", ".join("a." + c for c in ACTOR_COLUMNS) + ", TIMESTAMPDIFF(YEAR, a.birth_date, CURDATE()) AS age, "
     "(SELECT GROUP_CONCAT(s.skill_name ORDER BY FIELD(s.skill_type,'Modeling','Performance','Physical','Language','Other'), s.skill_name SEPARATOR ', ') "
     " FROM ACTOR_SKILL ak2 JOIN SKILL s ON s.skill_id = ak2.skill_id "
-    " WHERE ak2.actor_id = a.actor_id) AS skills, "
-    "(SELECT COUNT(*) FROM PORTFOLIO w WHERE w.actor_id = a.actor_id) AS n_works")
+    " WHERE ak2.actor_id = a.actor_id) AS skills")
 
 
 def list_actors(only_active=False, public_only=False):

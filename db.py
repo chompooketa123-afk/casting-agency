@@ -150,18 +150,25 @@ def transaction():
 
 
 def ensure_schema():
-    """อัปเกรดฐานข้อมูลที่สร้างไว้ก่อนหน้าให้มีส่วนรูปโปรไฟล์ (คอลัมน์ ACTOR.photo_ver + ตาราง ACTOR_PHOTO)
-    รันซ้ำกี่ครั้งก็ได้ ไม่แตะข้อมูลเดิม ไม่ต้องรัน setup_db.py ใหม่ (setup_db.py จะลบข้อมูลทั้งหมด)
+    """อัปเกรดฐานข้อมูลที่สร้างไว้ก่อนหน้า ให้ ACTOR มีคอลัมน์ photo, photo_ver, portfolio_url
+    เพิ่มเฉพาะคอลัมน์ที่ยังไม่มี ไม่ลบอะไร รันซ้ำกี่ครั้งก็ได้ (setup_db.py จะลบข้อมูลทั้งหมด จึงไม่ใช้วิธีนั้น)
+    ถ้ายังมีตาราง ACTOR_PHOTO รุ่นเก่าค้างอยู่ จะคัดลอกรูปเข้า ACTOR.photo ให้ (ตัวตารางเก่าลบด้วย sql/migrate_8_tables.sql)
     คืน None ถ้าเรียบร้อย หรือข้อความ error ถ้าอัปเกรดไม่ได้"""
     try:
-        cols = query("SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS "
-                     "WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'actor'", log=False)
-        if "photo_ver" not in {r["c"].lower() for r in cols}:
+        cols = {r["c"].lower() for r in query(
+            "SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS "
+            "WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'actor'", log=False)}
+        if "portfolio_url" not in cols:
+            execute("ALTER TABLE ACTOR ADD COLUMN portfolio_url VARCHAR(300) NULL")
+        if "photo" not in cols:
+            execute("ALTER TABLE ACTOR ADD COLUMN photo MEDIUMTEXT NULL")
+        if "photo_ver" not in cols:
             execute("ALTER TABLE ACTOR ADD COLUMN photo_ver BIGINT NOT NULL DEFAULT 0")
-        execute("CREATE TABLE IF NOT EXISTS ACTOR_PHOTO ("
-                "actor_id INT PRIMARY KEY, photo MEDIUMTEXT NOT NULL, "
-                "updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "
-                "CONSTRAINT fk_photo_actor FOREIGN KEY (actor_id) REFERENCES ACTOR(actor_id) ON DELETE CASCADE)")
+        old = query("SELECT 1 AS x FROM information_schema.TABLES "
+                    "WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'actor_photo'", log=False)
+        if old:
+            execute("UPDATE ACTOR a JOIN ACTOR_PHOTO p ON p.actor_id = a.actor_id "
+                    "SET a.photo = p.photo WHERE a.photo IS NULL")
         return None
     except mysql.connector.Error as e:
         return str(e)

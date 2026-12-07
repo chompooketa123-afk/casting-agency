@@ -17,7 +17,7 @@ import art
 from config import (ACTOR_STATUS_LABEL, BODY_TYPE_LABEL, EVENT_TYPE_LABEL, EXPERIENCE_LABEL, EYE_COLOR_LABEL,
                     GENDER_LABEL, HAIR_COLOR_LABEL, HAIR_LENGTH_LABEL, HAIR_TEXTURE_LABEL, PAYMENT_STATUS_LABEL,
                     PROJECT_STATUS_LABEL, PROVINCES, ROLE_STATUS_LABEL, SKILL_TYPE_LABEL, SKILL_TYPES,
-                    SKIN_TONE_LABEL, WORK_TYPE_LABEL)
+                    SKIN_TONE_LABEL)
 
 
 # ---------------------------------------------------------------------
@@ -204,8 +204,8 @@ def talent_card(a, tag_html=""):
     skills = [x for x in (a.get("skills") or "").split(", ") if x and x != "-"]
     shown = chips_soft(skills[:2]) + (f'<span class="chip soft">+{len(skills) - 2}</span>' if len(skills) > 2 else "")
     tag_cls = "tag"
-    if not tag_html and a.get("n_works"):
-        tag_html, tag_cls = f'<span class="badge b-works">{a["n_works"]} ผลงาน</span>', "tag low"   # มุมล่าง: มุมบนโดนขอบโค้งของกรอบตัดจนอ่านไม่ออก
+    if not tag_html and a.get("portfolio_url"):
+        tag_html, tag_cls = '<span class="badge b-works">มีพอร์ต</span>', "tag low"   # มุมล่าง: มุมบนโดนขอบโค้งของกรอบตัดจนอ่านไม่ออก
     tag = f'<div class="{tag_cls}">{tag_html}</div>' if tag_html else ""
     return (
         f'<div class="tcard {art.tile_of(a)}{off}">'
@@ -238,25 +238,17 @@ def comp_card(a):
         '</div></div>')
 
 
-def work_html(w):
-    """ผลงาน 1 ชิ้น (ข้อความทุกช่องผ่าน esc; ลิงก์รับเฉพาะ http/https ซึ่ง queries.py ตรวจไว้ตอนบันทึกแล้ว)"""
-    meta = " · ".join(x for x in [WORK_TYPE_LABEL.get(w["work_type"], ""), w.get("role_played") or ""] if x)
-    desc = f'<p>{esc(w["description"])}</p>' if w.get("description") else ""
-    url = w.get("link_url") or ""
-    link = (f'<a class="wlink" href="{esc(url, quote=True)}" target="_blank" rel="noopener noreferrer">ดูผลงาน ↗</a>'
-            if url.lower().startswith(("http://", "https://")) else "")
-    return (f'<div class="work"><div class="yr">{esc(str(w["work_year"]))}</div><div class="wb">'
-            f'<h4>{esc(w["title"])}</h4><div class="wm">{esc(meta)}</div>{desc}{link}</div></div>')
+def portfolio_html(a):
+    """ลิงก์พอร์ตโฟลิโอ (ACTOR.portfolio_url) ลิงก์รับเฉพาะ http/https ซึ่ง queries.py ตรวจไว้ตอนบันทึกแล้ว"""
+    url = a.get("portfolio_url") or ""
+    if not url.lower().startswith(("http://", "https://")):
+        return '<span class="meta">ยังไม่ได้ใส่ลิงก์พอร์ตโฟลิโอ</span>'
+    return (f'<a class="wlink" href="{esc(url, quote=True)}" target="_blank" rel="noopener noreferrer">'
+            'ดูพอร์ตโฟลิโอ ↗</a>')
 
 
-def works_html(works):
-    if not works:
-        return '<span class="meta">ยังไม่มีผลงานที่ลงไว้</span>'
-    return '<div class="works">' + "".join(work_html(w) for w in works) + "</div>"
-
-
-def profile_html(a, grouped, works=()):
-    """หน้าโปรไฟล์เต็ม (ใน dialog) : ภาพ + แนะนำตัว + สัดส่วน + ลักษณะ + ทักษะแยกหมวด + ผลงาน"""
+def profile_html(a, grouped):
+    """หน้าโปรไฟล์เต็ม (ใน dialog) : ภาพ + แนะนำตัว + สัดส่วน + ลักษณะ + ทักษะแยกหมวด + ลิงก์พอร์ต"""
     def v(label, val, unit=""):
         if val in (None, ""):
             return ""
@@ -295,7 +287,7 @@ def profile_html(a, grouped, works=()):
         f'<div class="look">{esc(a.get("appearance_detail") or "")}</div>'
         f'<div class="meta">{contact}</div>'
         f'</div></div><div class="sec" style="margin-bottom:.2rem"><h2 style="font-size:1.2rem">ทักษะ</h2></div>{groups}'
-        f'<div class="sec" style="margin-bottom:.4rem"><h2 style="font-size:1.2rem">ผลงาน</h2></div>{works_html(works)}')
+        f'<div class="sec" style="margin-bottom:.4rem"><h2 style="font-size:1.2rem">พอร์ตโฟลิโอ</h2></div>{portfolio_html(a)}')
 
 
 def visibility_panel(r):
@@ -307,25 +299,25 @@ def visibility_panel(r):
         cls, icon = "", art.eye_svg(True, "#6E6468")
         title = "ซ่อนอยู่ ผู้จัดงานยังไม่เห็นคุณ"
         text = ("ข้อมูลพร้อมแล้ว กดปุ่ม 'เผยแพร่โปรไฟล์' เพื่อให้ผู้จัดงานเห็นคุณตอนเลือกนักแสดง" if r["ready"] else
-                "ยังไม่ได้ใส่แท็กทักษะหรือผลงานเลย ใส่อย่างน้อย 1 อย่าง แล้วจึงเผยแพร่ได้ ถ้าไม่ได้ใส่อะไร คนอื่นจะไม่เห็นคุณ")
+                "ยังไม่ได้ใส่แท็กทักษะหรือลิงก์พอร์ตเลย ใส่อย่างน้อย 1 อย่าง แล้วจึงเผยแพร่ได้ ถ้าไม่ได้ใส่อะไร คนอื่นจะไม่เห็นคุณ")
 
     def chk(done, label):
         return f'<span class="{"done" if done else ""}">{"✓" if done else "○"} {esc(label)}</span>'
     checks = "".join([chk(r["has_name"], "ชื่อ"), chk(r["n_skills"] > 0, f"แท็กทักษะ {r['n_skills']} อย่าง"),
-                      chk(r["n_works"] > 0, f"ผลงาน {r['n_works']} ชิ้น"), chk(r["has_bio"], "แนะนำตัว (ไม่บังคับ)")])
+                      chk(r["has_portfolio"], "ลิงก์พอร์ตโฟลิโอ"), chk(r["has_bio"], "แนะนำตัว (ไม่บังคับ)")])
     st.html(f'<div class="vis {cls}"><div class="ic">{icon}</div><div><h3>{esc(title)}</h3><p>{esc(text)}</p></div></div>'
             f'<div class="checks">{checks}</div>')
 
 
 @st.dialog("โปรไฟล์นักแสดง", width="large")
 def show_profile(actor_id):
-    """หน้าต่างโปรไฟล์ (ปุ่ม 'ดูโปรไฟล์' ในหน้าแคตตาล็อก) : SELECT ACTOR + ACTOR_SKILL + PORTFOLIO
+    """หน้าต่างโปรไฟล์ (ปุ่ม 'ดูโปรไฟล์' ในหน้าแคตตาล็อก) : SELECT ACTOR + ACTOR_SKILL
     โปรไฟล์ที่ปิดอยู่ (is_public = 0) จะไม่แสดงให้คนอื่นเห็น"""
     a = q.get_actor(actor_id)
     if not a or not a["is_public"]:
         st.warning("ไม่พบโปรไฟล์นี้ หรือเจ้าของยังไม่เผยแพร่")
         return
-    st.html(profile_html(a, q.get_actor_skills(actor_id), q.list_works(actor_id)))
+    st.html(profile_html(a, q.get_actor_skills(actor_id)))
 
 
 # ---------------------------------------------------------------------

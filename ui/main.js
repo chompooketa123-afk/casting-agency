@@ -4,7 +4,7 @@ const PAGES = {
   org_search: { g: 'org', t: 'ค้นหานักแสดง', fn: pgSearch }, org_projects: { g: 'org', t: 'โปรเจกต์', fn: pgProjects },
   org_casting: { g: 'org', t: 'สร้างบท + จับคู่', fn: pgCasting }, org_roles: { g: 'org', t: 'จัดการบท', fn: pgRoles },
   org_payments: { g: 'org', t: 'งวดจ่ายเงิน', fn: pgOrgPay }, dashboard: { g: 'org', t: 'Dashboard', fn: pgDash },
-  actor_register: { g: 'actor', t: 'สมัคร / แก้โปรไฟล์', fn: pgRegister }, actor_profile: { g: 'actor', t: 'โปรไฟล์และผลงานของฉัน', fn: pgProfile },
+  actor_register: { g: 'actor', t: 'สมัคร / แก้โปรไฟล์', fn: pgRegister }, actor_profile: { g: 'actor', t: 'โปรไฟล์และพอร์ตของฉัน', fn: pgProfile },
   actor_jobs: { g: 'actor', t: 'งานของฉัน', fn: pgJobs }, actor_schedule: { g: 'actor', t: 'ตารางนัด', fn: pgSchedule }, actor_payments: { g: 'actor', t: 'การจ่ายเงิน', fn: pgMyPay },
 };
 const GROUPS = [['home', 'หน้าแรก', 'home'], ['talent', 'แคตตาล็อก', 'talent'], ['org', 'ผู้จัดงาน', 'org_search'], ['actor', 'นักแสดง', 'actor_profile']];
@@ -204,7 +204,7 @@ const A = {
     const withPhoto = a => { if (draft !== undefined) { a.photo = draft; if (draft) a.pv = pv; } return a; };
     if (edit) {
       const me = meActor();
-      const r = await doit(() => updateActor(me.id, f, sk), v => v ? 'บันทึกโปรไฟล์แล้ว' : 'บันทึกแล้ว (โปรไฟล์ซ่อนอยู่ เพราะยังไม่มีทักษะหรือผลงาน)', ['updateActor', withPhoto({ id: me.id, f, skills: sk })]);
+      const r = await doit(() => updateActor(me.id, f, sk), v => v ? 'บันทึกโปรไฟล์แล้ว' : 'บันทึกแล้ว (โปรไฟล์ซ่อนอยู่ เพราะยังไม่มีทักษะหรือลิงก์พอร์ต)', ['updateActor', withPhoto({ id: me.id, f, skills: sk })]);
       if (r.ok) {
         S.pfLoaded = null;
         if (draft !== undefined) { if (draft) PHOTOS[me.id] = { ver: pv, url: draft }; else delete PHOTOS[me.id]; delete F['rg.photo']; }
@@ -216,7 +216,7 @@ const A = {
     if (r.ok) {
       if (typeof draft === 'string') PHOTOS[r.r] = { ver: pv, url: draft };
       setMe(r.r); const a = actorOf(r.r); clearRg(); S.pfLoaded = null; S.page = 'actor_profile';
-      if (a && !a.pub) toast(`สมัครสำเร็จ รหัส ${fmtId(a.id)} · โปรไฟล์ยังซ่อนอยู่ เพิ่มทักษะหรือผลงานแล้วกดเผยแพร่`);
+      if (a && !a.pub) toast(`สมัครสำเร็จ รหัส ${fmtId(a.id)} · โปรไฟล์ยังซ่อนอยู่ เพิ่มทักษะหรือลิงก์พอร์ตแล้วกดเผยแพร่`);
       render(); scroller().scrollTo(0, 0);
     } else render();
   },
@@ -226,27 +226,14 @@ const A = {
     if (r.ok) { delete PHOTOS[me.id]; delete F['del.sure.' + me.id]; S.rgMode = 'new'; clearRg(); S.pfLoaded = null; }
     render();
   },
-  me_change: el => { setMe(Number(el.value)); S.pfLoaded = null; S.rgLoaded = null; S.wkEdit = null; render(); },
+  me_change: el => { setMe(Number(el.value)); S.pfLoaded = null; S.rgLoaded = null; render(); },
   pf_save: async () => {
-    const me = meActor(), f = { ...me, name: F['pf.name'], bio: F['pf.bio'] }, sk = pickedSkills('pf.sk');
-    const r = await doit(() => updateActor(me.id, f, sk), v => v ? 'บันทึกแล้ว' : 'บันทึกแล้ว แต่โปรไฟล์ถูกซ่อน เพราะไม่เหลือทักษะและผลงาน', ['updateActor', { id: me.id, f, skills: sk }]);
+    const me = meActor(), f = { ...me, name: F['pf.name'], bio: F['pf.bio'], port: F['pf.port'] }, sk = pickedSkills('pf.sk');
+    const r = await doit(() => updateActor(me.id, f, sk), v => v ? 'บันทึกแล้ว' : 'บันทึกแล้ว แต่โปรไฟล์ถูกซ่อน เพราะไม่เหลือทักษะและไม่มีลิงก์พอร์ต', ['updateActor', { id: me.id, f, skills: sk }]);
     if (r.ok) S.pfLoaded = null; render();
   },
   pf_pub: async () => { const id = meActor().id; await doit(() => setPublic(id, true), 'เผยแพร่แล้ว ผู้จัดงานเห็นคุณในแคตตาล็อกและผลค้นหา', ['setPublic', { id, pub: true }]); render(); },
   pf_hide: async () => { const id = meActor().id; await doit(() => setPublic(id, false), 'ซ่อนโปรไฟล์แล้ว ผู้จัดงานจะไม่เห็นคุณ', ['setPublic', { id, pub: false }]); render(); },
-  wk_save: async () => {
-    const me = meActor(), w = { title: F['wk.title'], type: F['wk.type'] || 'Film', role: F['wk.role'], year: F['wk.year'] || new Date().getFullYear(), desc: F['wk.desc'], url: F['wk.url'] };
-    const wid = S.wkEdit;
-    const r = await doit(() => { wid ? updateWork(me.id, wid, w) : addWork(me.id, w); }, wid ? 'บันทึกผลงานแล้ว' : 'เพิ่มผลงานแล้ว', wid ? ['updateWork', { aid: me.id, wid, w }] : ['addWork', { aid: me.id, w }]);
-    if (r.ok) { ['title', 'role', 'desc', 'url'].forEach(k => { F['wk.' + k] = ''; }); F['wk.year'] = new Date().getFullYear(); S.wkEdit = null; } render();
-  },
-  wk_edit: el => { const w = meActor().works.find(x => x.id === Number(el.dataset.id)); if (!w) return; S.wkEdit = w.id; F['wk.title'] = w.title; F['wk.type'] = w.type; F['wk.role'] = w.role; F['wk.year'] = w.year; F['wk.desc'] = w.desc; F['wk.url'] = w.url; render(); },
-  wk_cancel: () => { S.wkEdit = null; ['title', 'role', 'desc', 'url'].forEach(k => { F['wk.' + k] = ''; }); render(); },
-  wk_del: async el => {
-    const me = meActor(), wid = Number(el.dataset.id);
-    const r = await doit(() => deleteWork(me.id, wid), v => v ? 'ลบผลงานแล้ว' : 'ลบผลงานแล้ว โปรไฟล์ถูกซ่อน เพราะไม่เหลือทักษะและผลงาน', ['deleteWork', { aid: me.id, wid }]);
-    if (r.ok && S.wkEdit === wid) S.wkEdit = null; render();
-  },
   job_ok: async el => { const id = Number(el.dataset.id); await doit(() => respondRole(id, DB.me, true), 'ยอมรับงานแล้ว', ['respondRole', { rid: id, actor: DB.me, accept: true }]); render(); },
   job_no: async el => { const id = Number(el.dataset.id); await doit(() => respondRole(id, DB.me, false), 'ปฏิเสธงานแล้ว งวดที่ยังไม่จ่ายถูกยกเลิก', ['respondRole', { rid: id, actor: DB.me, accept: false }]); render(); },
 };

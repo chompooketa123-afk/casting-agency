@@ -74,6 +74,7 @@ def main():
     cur = conn.cursor()
     print("กำลังสร้างฐานข้อมูล casting_agency ...")
     if SKIP_CREATE_DB:      # ลบตารางเก่าของเราทิ้งก่อน (ลำดับไม่สำคัญเพราะปิดการเช็ก FK ชั่วคราว)
+        #   PORTFOLIO กับ ACTOR_PHOTO เป็นตารางรุ่นเก่าที่เลิกใช้แล้ว ใส่ไว้เพื่อลบทิ้งถ้ายังค้างอยู่บนคลาวด์
         cur.execute("SET FOREIGN_KEY_CHECKS = 0")
         for t in ("PAYMENT_INSTALLMENT", "SCHEDULE", "ROLE_SKILL", "`ROLE`", "PORTFOLIO", "ACTOR_SKILL", "ACTOR_PHOTO",
                   "SKILL", "ACTOR", "PROJECT"):
