@@ -25,6 +25,14 @@ from config import (ACTOR_STATUS_LABEL, BODY_TYPE_LABEL, EVENT_TYPE_LABEL, EXPER
 # Streamlit รันสคริปต์ใหม่ทุกครั้งที่กดปุ่ม ข้อความที่แสดงก่อน st.rerun() จะหาย
 # จึงเก็บข้อความไว้ใน session_state แล้วค่อยแสดงตอนรันรอบถัดไป
 # ---------------------------------------------------------------------
+
+def fmt_id(n):
+    """รหัสที่โชว์บนหน้าเว็บ: 7 -> #007 (ในฐานข้อมูลยังเป็นตัวเลข 7 เหมือนเดิม)"""
+    try:
+        return f"#{int(n):03d}"
+    except (TypeError, ValueError):
+        return f"#{n}"
+
 def flash(message, kind="success"):
     st.session_state["_flash"] = (kind, message)
 
@@ -66,7 +74,7 @@ def actor_label(a):
     mark = "" if a["actor_status"] == "Active" else " [พักงาน]"
     if not a.get("is_public"):
         mark += " [ยังไม่เผยแพร่]"
-    return f"{a['full_name']} (#{a['actor_id']}){mark}"
+    return f"{a['full_name']} ({fmt_id(a['actor_id'])}){mark}"
 
 
 def actor_picker():
@@ -223,7 +231,7 @@ def comp_card(a):
         '<div class="info">'
         f'<div class="nm">{esc(a["full_name"])}</div>'
         f'<div class="meta">{esc(gender_th(a["gender"]))} · {esc(_vital_meta(a) or "ยังไม่ระบุรูปร่าง")} '
-        f'· รหัส <b>#{a["actor_id"]}</b></div>'
+        f'· รหัส <b>{fmt_id(a["actor_id"])}</b></div>'
         f'<div class="meta">{esc(trait_line(a))}</div>'
         f'{skill_html}'
         f'<div class="look">{esc(a.get("appearance_detail") or "ไม่ระบุรูปลักษณ์")}</div>'
@@ -255,7 +263,8 @@ def profile_html(a, grouped, works=()):
         return f'<div><span>{esc(label)}</span><b>{esc(str(val))}</b><small>{esc(unit)}</small></div>'
     vit = "".join([
         v("อายุ", a.get("age"), "ปี"), v("ส่วนสูง", a.get("height_cm"), "ซม."), v("น้ำหนัก", a.get("weight_kg") and f"{a['weight_kg']:g}", "กก."),
-        v("รอบอก/หน้าอก", a.get("bust_chest_cm"), "ซม."), v("รอบเอว", a.get("waist_cm"), "ซม."), v("รอบสะโพก", a.get("hip_cm"), "ซม."),
+        v("รอบอก/หน้าอก", a.get("bust_chest_in") and f"{a['bust_chest_in']:g}", "นิ้ว"),
+        v("รอบเอว", a.get("waist_in") and f"{a['waist_in']:g}", "นิ้ว"), v("รอบสะโพก", a.get("hip_in") and f"{a['hip_in']:g}", "นิ้ว"),
         v("เบอร์รองเท้า", a.get("shoe_size_eu") and f"{a['shoe_size_eu']:g}", "EU"), v("ไซซ์เสื้อ", a.get("clothing_size")),
     ])
     look = "".join(chips_soft([
@@ -268,6 +277,9 @@ def profile_html(a, grouped, works=()):
     groups = "".join(
         f'<div class="skillgroup"><h5>{esc(SKILL_TYPE_LABEL[t])}</h5>{chips(grouped[t])}</div>'
         for t in SKILL_TYPES if grouped.get(t)) or '<span class="meta">ยังไม่ระบุทักษะ</span>'
+    contact = " · ".join(f"{k} <b>{esc(a[c])}</b>" for k, c in (
+        ("โทร", "phone"), ("อีเมล", "email"), ("LINE", "line_id"), ("IG", "instagram"), ("FB", "facebook"), ("TikTok", "tiktok"))
+        if a.get(c))
     extra = " · ".join(x for x in [
         EXPERIENCE_LABEL.get(a.get("experience_level"), ""), a.get("province") or "",
         "พร้อมเดินทางต่างจังหวัด" if a.get("can_travel") else "ไม่สะดวกเดินทางต่างจังหวัด"] if x)
@@ -276,11 +288,12 @@ def profile_html(a, grouped, works=()):
         f'<div class="tcard {art.tile_of(a)}"><div class="frame">{art.avatar_svg(a, label=False)}</div></div>'
         '<div class="info">'
         f'<div class="nm">{esc(a["full_name"])}</div>'
-        f'<div class="meta">{esc(gender_th(a["gender"]))} · {actor_badge(a["actor_status"])} · รหัส <b>#{a["actor_id"]}</b></div>'
+        f'<div class="meta">{esc(gender_th(a["gender"]))} · {actor_badge(a["actor_status"])} · รหัส <b>{fmt_id(a["actor_id"])}</b></div>'
         f'<div class="meta">{esc(extra)}</div>'
         + (f'<div class="bio">{esc(a["bio"])}</div>' if a.get("bio") else "") +
         f'<div class="vitals">{vit}</div>{look}'
         f'<div class="look">{esc(a.get("appearance_detail") or "")}</div>'
+        f'<div class="meta">{contact}</div>'
         f'</div></div><div class="sec" style="margin-bottom:.2rem"><h2 style="font-size:1.2rem">ทักษะ</h2></div>{groups}'
         f'<div class="sec" style="margin-bottom:.4rem"><h2 style="font-size:1.2rem">ผลงาน</h2></div>{works_html(works)}')
 
@@ -391,7 +404,7 @@ def _cell(key, value, fmt):
     if isinstance(value, bool):
         return ("ใช่" if value else "ไม่"), ""
     if key.endswith("_id"):
-        return f"#{value}", "id"
+        return fmt_id(value), "id"
     if isinstance(value, (int, float, Decimal)):
         return (f"{value:,.0f}" if float(value).is_integer() else f"{value:,.2f}"), "num"
     if isinstance(value, time):

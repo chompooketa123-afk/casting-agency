@@ -29,9 +29,9 @@ pid = bridge.handle("createProject", {"name": "ทดสอบ", "type": "Series
 check("createProject สำเร็จและบอก id", pid["ok"] and isinstance(pid["result"], int))
 check("สถานะโปรเจกต์เปลี่ยนได้", bridge.handle("setProjectStatus", {"id": pid["result"], "status": "In_Progress"})["ok"])
 
-r = bridge.handle("registerActor", {"f": {"name": "เด็ก", "gender": "Female", "birth": "2015-01-01"}, "skills": [], "publish": False})
+r = bridge.handle("registerActor", {"f": {"name": "เด็ก", "gender": "Female", "birth": "2015-01-01", "h": "160", "phone": "0811111111", "email": "kid@example.com"}, "skills": [], "publish": False})
 check("ผู้สมัครอายุต่ำกว่า 18 ถูกปฏิเสธที่ฝั่งเซิร์ฟเวอร์", (not r["ok"]) and "18" in r["error"])
-r = bridge.handle("registerActor", {"f": {"name": "ทดสอบ", "gender": "Female", "birth": "2000-01-01", "h": "170"}, "skills": [1], "publish": True})
+r = bridge.handle("registerActor", {"f": {"name": "ทดสอบ", "gender": "Female", "birth": "2000-01-01", "h": "170", "phone": "0811111112", "email": "bridge@example.com"}, "skills": [1], "publish": True})
 aid = r["result"]
 check("สมัครนักแสดง + เปิดโปรไฟล์ได้เมื่อมีทักษะ", r["ok"] and next(a for a in bridge.snapshot()["actors"] if a["id"] == aid)["pub"])
 r = bridge.handle("deleteWork", {"aid": aid, "wid": 99999})

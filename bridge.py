@@ -47,11 +47,13 @@ def snapshot():
         "id": r["actor_id"], "name": r["full_name"], "gender": r["gender"], "status": r["actor_status"],
         "look": r["appearance_detail"] or "", "bio": r["bio"] or "", "pub": bool(r["is_public"]),
         "birth": r["birth_date"].isoformat() if r["birth_date"] else None,
-        "h": r["height_cm"], "w": f(r["weight_kg"]), "bust": r["bust_chest_cm"], "waist": r["waist_cm"], "hip": r["hip_cm"],
+        "h": r["height_cm"], "w": f(r["weight_kg"]), "bust": f(r["bust_chest_in"]), "waist": f(r["waist_in"]), "hip": f(r["hip_in"]),
         "shoe": f(r["shoe_size_eu"]), "size": r["clothing_size"], "body": r["body_type"], "skin": r["skin_tone"],
         "hairC": r["hair_color"], "hairL": r["hair_length"], "hairT": r["hair_texture"], "eye": r["eye_color"],
         "tattoo": bool(r["has_tattoo"]), "pierce": bool(r["has_piercing"]), "exp": r["experience_level"],
         "prov": r["province"], "travel": bool(r["can_travel"]),
+        "phone": r["phone"], "email": r["email"], "line": r["line_id"] or "", "ig": r["instagram"] or "",
+        "fb": r["facebook"] or "", "tt": r["tiktok"] or "",
         "pv": int(r.get("photo_ver") or 0),      # เวอร์ชันรูปโปรไฟล์ (0 = ไม่มีรูป) ตัวรูปโหลดแยกด้วยคำสั่ง getPhotos
         "skills": aks.get(r["actor_id"], []), "works": works.get(r["actor_id"], []),
     } for r in Q("SELECT * FROM ACTOR ORDER BY actor_id")]
@@ -90,12 +92,14 @@ def _profile(f):
     """ชื่อช่องในหน้าเว็บ -> ชื่อคอลัมน์ในตาราง ACTOR"""
     return {
         "birth_date": _d(f.get("birth")), "height_cm": _num(f.get("h")), "weight_kg": _num(f.get("w")),
-        "bust_chest_cm": _num(f.get("bust")), "waist_cm": _num(f.get("waist")), "hip_cm": _num(f.get("hip")),
+        "bust_chest_in": _num(f.get("bust")), "waist_in": _num(f.get("waist")), "hip_in": _num(f.get("hip")),
         "shoe_size_eu": _num(f.get("shoe")), "clothing_size": f.get("size"), "body_type": f.get("body"),
         "skin_tone": f.get("skin"), "hair_color": f.get("hairC"), "hair_length": f.get("hairL"),
         "hair_texture": f.get("hairT"), "eye_color": f.get("eye"), "has_tattoo": bool(f.get("tattoo")),
         "has_piercing": bool(f.get("pierce")), "experience_level": f.get("exp"), "province": f.get("prov"),
         "can_travel": bool(f.get("travel")),
+        "phone": f.get("phone"), "email": f.get("email"), "line_id": f.get("line"), "instagram": f.get("ig"),
+        "facebook": f.get("fb"), "tiktok": f.get("tt"),
     }
 
 
@@ -130,6 +134,7 @@ OPS = {
     "refresh": lambda a: None,
     "registerActor": _register,
     "updateActor": _update,
+    "deleteActor": lambda a: q.delete_actor(a["id"]),
     "setPublic": lambda a: q.set_profile_public(a["id"], bool(a["pub"])),
     "setPhoto": lambda a: q.set_actor_photo(a["id"], a.get("photo"), a.get("pv")),
     "clearPhoto": lambda a: q.clear_actor_photo(a["id"]),
@@ -146,7 +151,8 @@ OPS = {
 }
 # ชื่อตารางที่แต่ละคำสั่งแตะ (โชว์ใต้หน้าเว็บให้อาจารย์ดู)
 TOUCH = {
-    "registerActor": "ACTOR, ACTOR_SKILL", "updateActor": "ACTOR, ACTOR_SKILL", "setPublic": "ACTOR",
+    "registerActor": "ACTOR, ACTOR_SKILL", "updateActor": "ACTOR, ACTOR_SKILL",
+    "deleteActor": "ACTOR_SKILL, PORTFOLIO, ACTOR_PHOTO, ACTOR (DELETE)", "setPublic": "ACTOR",
     "setPhoto": "ACTOR_PHOTO, ACTOR", "clearPhoto": "ACTOR_PHOTO, ACTOR", "getPhotos": "ACTOR_PHOTO",
     "addWork": "PORTFOLIO", "updateWork": "PORTFOLIO", "deleteWork": "PORTFOLIO, ACTOR",
     "createProject": "PROJECT", "setProjectStatus": "PROJECT",

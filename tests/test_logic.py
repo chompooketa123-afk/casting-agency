@@ -27,6 +27,16 @@ import queries as q                      # noqa: E402
 from db import query                     # noqa: E402
 
 PASSED, FAILED = [], []
+_N = [0]
+
+
+def P(**kw):
+    """profile ขั้นต่ำที่ระบบบังคับ (วันเกิด ส่วนสูง เบอร์ อีเมล) อีเมลไม่ซ้ำกันทุกครั้ง แก้/เพิ่มค่าได้ด้วย kw"""
+    _N[0] += 1
+    base = {"birth_date": date(2000, 1, 1), "height_cm": 170, "phone": "0899999999",
+            "email": f"test{_N[0]}@example.com"}
+    base.update(kw)
+    return base
 
 
 def test(name):
@@ -247,14 +257,14 @@ def _():
 
 @test("15) สมัครนักแสดง / แก้โปรไฟล์ / สร้างโปรเจกต์ บันทึกลง DB จริง (อ่านกลับมาเห็น)")
 def _():
-    aid = q.register_actor("ทดสอบ ระบบ", "Female", "สูง 160", [DRAMA, ENGLISH])
+    aid = q.register_actor("ทดสอบ ระบบ", "Female", "สูง 160", [DRAMA, ENGLISH], P())
     assert q.get_actor(aid)["actor_status"] == "Active"
     assert sorted(q.get_actor_skill_ids(aid)) == sorted([DRAMA, ENGLISH])
     q.update_actor(aid, "ทดสอบ แก้ชื่อ", "Female", "Inactive", "สูง 161", [DANCE])
     a = q.get_actor(aid)
     assert a["full_name"] == "ทดสอบ แก้ชื่อ" and a["actor_status"] == "Inactive"
     assert q.get_actor_skill_ids(aid) == [DANCE]
-    expect_error(lambda: q.register_actor("  ", "Male", "", []), "ชื่อ")
+    expect_error(lambda: q.register_actor("  ", "Male", "", [], P()), "ชื่อ")
     pid = q.create_project("โปรเจกต์ทดสอบ", "Movie", "ลูกค้าทดสอบ")
     q.update_project_status(pid, "Cancelled")
     p = [x for x in q.list_projects() if x["project_id"] == pid][0]
@@ -313,16 +323,16 @@ def _():
 @test("19) สมัครพร้อมรูปลักษณ์: บันทึกครบ, อายุ < 18 / ค่าเกินช่วง / enum ผิด ถูกปฏิเสธ")
 def _():
     from datetime import date
-    prof = {"birth_date": date(date.today().year - 25, 1, 1), "height_cm": 170, "weight_kg": 55.5,
-            "hair_color": "Red", "hair_length": "Long", "has_tattoo": True, "province": "เชียงใหม่",
-            "experience_level": "Intermediate"}
+    prof = P(birth_date=date(date.today().year - 25, 1, 1), height_cm=170, weight_kg=55.5,
+             hair_color="Red", hair_length="Long", has_tattoo=True, province="เชียงใหม่",
+             experience_level="Intermediate")
     aid = q.register_actor("ทดสอบ รูปลักษณ์", "Female", "ทดสอบ", [q.list_skills()[0]["skill_id"]], prof)
     a = q.get_actor(aid)
     assert a["height_cm"] == 170 and a["hair_color"] == "Red" and a["has_tattoo"] and a["age"] == 25
     assert q.get_actor_skills(aid)
-    expect_error(lambda: q.register_actor("เด็ก", "Male", "", [], {"birth_date": date(date.today().year - 10, 1, 1)}), "18 ปี")
-    expect_error(lambda: q.register_actor("สูงเกิน", "Male", "", [], {"height_cm": 400}), "ส่วนสูง")
-    expect_error(lambda: q.register_actor("ผิด", "Male", "", [], {"hair_color": "Purple"}), "ไม่ถูกต้อง")
+    expect_error(lambda: q.register_actor("เด็ก", "Male", "", [], P(birth_date=date(date.today().year - 10, 1, 1))), "18 ปี")
+    expect_error(lambda: q.register_actor("สูงเกิน", "Male", "", [], P(height_cm=400)), "ส่วนสูง")
+    expect_error(lambda: q.register_actor("ผิด", "Male", "", [], P(hair_color="Purple")), "ไม่ถูกต้อง")
     # แก้โปรไฟล์โดยไม่ส่ง profile -> ค่าเดิมต้องไม่หาย
     q.update_actor(aid, "ทดสอบ รูปลักษณ์", "Female", "Active", "แก้แล้ว", [])
     assert q.get_actor(aid)["hair_color"] == "Red"
@@ -383,24 +393,24 @@ def _():
 @test("23) สมัครใหม่: ไม่มีทักษะ/ไม่ติ๊กเผยแพร่ = ซ่อน, มีทักษะและติ๊กเผยแพร่ = เห็น; แก้โปรไฟล์ไม่แตะคำแนะนำตัว")
 def _():
     s1 = q.list_skills()[0]["skill_id"]
-    a = q.register_actor("ไม่มีแท็ก", "Female", "", [], bio="สวัสดี")
+    a = q.register_actor("ไม่มีแท็ก", "Female", "", [], P(), bio="สวัสดี")
     assert not q.get_actor(a)["is_public"]
-    b = q.register_actor("มีแท็กแต่ไม่เผยแพร่", "Female", "", [s1], publish=False)
+    b = q.register_actor("มีแท็กแต่ไม่เผยแพร่", "Female", "", [s1], P(), publish=False)
     assert not q.get_actor(b)["is_public"]
-    c = q.register_actor("มีแท็กและเผยแพร่", "Female", "", [s1], bio="ถนัดเดินแบบ")
+    c = q.register_actor("มีแท็กและเผยแพร่", "Female", "", [s1], P(), bio="ถนัดเดินแบบ")
     assert q.get_actor(c)["is_public"] and q.get_actor(c)["bio"] == "ถนัดเดินแบบ"
     q.update_actor(c, "มีแท็กและเผยแพร่", "Female", "Active", "", [s1])           # ไม่ส่ง bio = ไม่แตะ
     assert q.get_actor(c)["bio"] == "ถนัดเดินแบบ"
     q.update_actor(c, "มีแท็กและเผยแพร่", "Female", "Active", "", [s1], bio="")    # ส่งว่าง = ล้าง
     assert q.get_actor(c)["bio"] is None
-    expect_error(lambda: q.register_actor("ยาว", "Male", "", [], bio="ก" * 501), "500")
+    expect_error(lambda: q.register_actor("ยาว", "Male", "", [], P(), bio="ก" * 501), "500")
 
 
 @test("24) ผลงาน: เพิ่ม/แก้/ลบ ได้เฉพาะของตัวเอง, ตรวจปี-ลิงก์-ความยาว, จำกัดจำนวน, ลบจนหมดแล้วโปรไฟล์ปิดเอง")
 def _():
     from config import MAX_WORKS
     s1 = q.list_skills()[0]["skill_id"]
-    a = q.register_actor("ทดสอบผลงาน", "Male", "", [s1])
+    a = q.register_actor("ทดสอบผลงาน", "Male", "", [s1], P())
     other = 1
     y = date.today().year
     w1 = q.add_work(a, "ผลงานเก่า", "Film", "นำชาย", y - 3, "รายละเอียด", "https://example.com/x")
@@ -433,6 +443,33 @@ def _():
     from db import execute
     execute("DELETE FROM ACTOR WHERE actor_id=%s", (a,))
     assert q.query("SELECT COUNT(*) n FROM PORTFOLIO WHERE actor_id=%s", (a,))[0]["n"] == 0
+
+
+@test("25) ช่องบังคับ: ไม่ใส่วันเกิด/ส่วนสูง/เบอร์/อีเมล/เพศ = ปฏิเสธ, เบอร์-อีเมลผิดรูปแบบ = ปฏิเสธ, อีเมลซ้ำ = ปฏิเสธ")
+def _():
+    for k, word in (("birth_date", "วันเกิด"), ("height_cm", "ส่วนสูง"), ("phone", "เบอร์โทร"), ("email", "อีเมล")):
+        expect_error(lambda k=k: q.register_actor("ขาดข้อมูล", "Female", "", [], P(**{k: ""})), word)
+    expect_error(lambda: q.register_actor("ไม่มีเพศ", "", "", [], P()), "เพศ")
+    expect_error(lambda: q.register_actor("เบอร์ผิด", "Male", "", [], P(phone="12345")), "เบอร์โทร")
+    expect_error(lambda: q.register_actor("เมลผิด", "Male", "", [], P(email="abc")), "อีเมล")
+    aid = q.register_actor("ติดต่อครบ", "Male", "", [], P(phone="081-234-5678", email="Dup@Example.com",
+                                                          line_id="myline", instagram="@me"))
+    a = q.get_actor(aid)
+    assert a["phone"] == "0812345678" and a["email"] == "dup@example.com" and a["line_id"] == "myline"
+    expect_error(lambda: q.register_actor("อีเมลซ้ำ", "Male", "", [], P(email="dup@example.com")), "อีเมลนี้")
+
+
+@test("26) ลบโปรไฟล์ถาวร: คนที่ยังไม่มีบท = แถวหายจาก ACTOR/ACTOR_SKILL/PORTFOLIO, คนที่มีบทแล้ว = ลบไม่ได้")
+def _():
+    s1 = q.list_skills()[0]["skill_id"]
+    aid = q.register_actor("จะลบ", "Female", "", [s1], P())
+    q.add_work(aid, "ผลงานทดสอบ", "Film", "", 2024)
+    q.delete_actor(aid)
+    assert not query("SELECT 1 FROM ACTOR WHERE actor_id=%s", (aid,))
+    assert not query("SELECT 1 FROM ACTOR_SKILL WHERE actor_id=%s", (aid,))
+    assert not query("SELECT 1 FROM PORTFOLIO WHERE actor_id=%s", (aid,))
+    expect_error(lambda: q.delete_actor(1), "ประวัติงาน")      # สมหญิงมีบทอยู่แล้ว
+    assert query("SELECT 1 FROM ACTOR WHERE actor_id=1")
 
 
 # ---------------------------------------------------------------------

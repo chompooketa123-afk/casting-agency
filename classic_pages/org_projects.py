@@ -33,7 +33,7 @@ ui.table(projects, {"project_id": "รหัส", "project_name": "ชื่อ�
 
 if projects:
     ui.section("เปลี่ยนสถานะโปรเจกต์")
-    labels = {p["project_id"]: f"#{p['project_id']} {p['project_name']}" for p in projects}
+    labels = {p["project_id"]: f"{ui.fmt_id(p['project_id'])} {p['project_name']}" for p in projects}
     c1, c2, c3 = st.columns([3, 2, 1], vertical_alignment="bottom")
     pid = c1.selectbox("โปรเจกต์", list(labels), format_func=labels.get, key="status_project")
     new_status = c2.selectbox("สถานะใหม่", PROJECT_STATUSES, format_func=PROJECT_STATUS_LABEL.get)

@@ -29,13 +29,20 @@ CREATE TABLE ACTOR (
     gender             VARCHAR(10)  NOT NULL,
     actor_status       VARCHAR(10)  NOT NULL DEFAULT 'Active',
     appearance_detail  VARCHAR(500) NULL,
-    -- ข้อมูลร่างกาย
-    birth_date         DATE          NULL,      -- อายุคำนวณตอน query ด้วย TIMESTAMPDIFF ไม่เก็บเป็นคอลัมน์
-    height_cm          SMALLINT      NULL,
+    -- ช่องทางติดต่อ (บังคับ: เบอร์โทร + อีเมล / โซเชียลไม่บังคับ)
+    phone              VARCHAR(15)   NOT NULL,  -- เก็บเฉพาะตัวเลข เช่น 0812345678
+    email              VARCHAR(120)  NOT NULL,
+    line_id            VARCHAR(50)   NULL,
+    instagram          VARCHAR(60)   NULL,
+    facebook           VARCHAR(120)  NULL,
+    tiktok             VARCHAR(60)   NULL,
+    -- ข้อมูลร่างกาย (บังคับ: วันเกิด + ส่วนสูง / สัดส่วนอื่นไม่บังคับ)
+    birth_date         DATE          NOT NULL,  -- อายุคำนวณตอน query ด้วย TIMESTAMPDIFF ไม่เก็บเป็นคอลัมน์
+    height_cm          SMALLINT      NOT NULL,
     weight_kg          DECIMAL(5,1)  NULL,
-    bust_chest_cm      SMALLINT      NULL,      -- รอบอก (ชาย) / รอบอก-บัสต์ (หญิง)
-    waist_cm           SMALLINT      NULL,
-    hip_cm             SMALLINT      NULL,
+    bust_chest_in      DECIMAL(4,1)  NULL,      -- รอบอก (ชาย) / รอบอก-บัสต์ (หญิง) หน่วยนิ้ว
+    waist_in           DECIMAL(4,1)  NULL,      -- รอบเอว หน่วยนิ้ว
+    hip_in             DECIMAL(4,1)  NULL,      -- รอบสะโพก หน่วยนิ้ว
     shoe_size_eu       DECIMAL(3,1)  NULL,
     clothing_size      VARCHAR(4)    NULL,
     body_type          VARCHAR(12)   NULL,
@@ -59,13 +66,16 @@ CREATE TABLE ACTOR (
     -- รูปโปรไฟล์: ตัวรูปอยู่ในตาราง ACTOR_PHOTO (แยกไว้ไม่ให้การอ่านตาราง ACTOR ช้า)
     --   photo_ver = เลขเวอร์ชันของรูป (0 = ไม่มีรูป) เปลี่ยนทุกครั้งที่เปลี่ยนรูป เบราว์เซอร์ใช้เช็กว่าต้องโหลดรูปใหม่ไหม
     photo_ver          BIGINT        NOT NULL DEFAULT 0,
+    CONSTRAINT uq_actor_email  UNIQUE (email),                              -- อีเมลซ้ำกันไม่ได้ (กันสมัครซ้ำ)
+    CONSTRAINT ck_actor_phone  CHECK (phone REGEXP '^0[0-9]{8,9}$'),        -- เบอร์ไทย 9-10 หลัก ขึ้นต้นด้วย 0
+    CONSTRAINT ck_actor_email  CHECK (email LIKE '%_@_%._%'),               -- ต้องมีรูปแบบ x@y.z
     CONSTRAINT ck_actor_gender CHECK (gender IN ('Male','Female','Other')),
     CONSTRAINT ck_actor_status CHECK (actor_status IN ('Active','Inactive')),
     CONSTRAINT ck_actor_height CHECK (height_cm BETWEEN 100 AND 230),
     CONSTRAINT ck_actor_weight CHECK (weight_kg BETWEEN 25 AND 250),
-    CONSTRAINT ck_actor_bust   CHECK (bust_chest_cm BETWEEN 40 AND 200),
-    CONSTRAINT ck_actor_waist  CHECK (waist_cm BETWEEN 40 AND 200),
-    CONSTRAINT ck_actor_hip    CHECK (hip_cm BETWEEN 40 AND 200),
+    CONSTRAINT ck_actor_bust   CHECK (bust_chest_in BETWEEN 15 AND 80),
+    CONSTRAINT ck_actor_waist  CHECK (waist_in BETWEEN 15 AND 80),
+    CONSTRAINT ck_actor_hip    CHECK (hip_in BETWEEN 15 AND 80),
     CONSTRAINT ck_actor_shoe   CHECK (shoe_size_eu BETWEEN 30 AND 50),
     CONSTRAINT ck_actor_cloth  CHECK (clothing_size IN ('XS','S','M','L','XL','XXL')),
     CONSTRAINT ck_actor_body   CHECK (body_type IN ('Slim','Athletic','Average','Curvy','Plus_Size','Muscular')),

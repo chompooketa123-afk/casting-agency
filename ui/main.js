@@ -156,7 +156,7 @@ const A = {
   /* โปรเจกต์ */
   proj_create: async () => {
     const args = { name: F['pj.name'], type: F['pj.type'] || 'Series', client: F['pj.client'] };
-    const r = await doit(() => createProject(args.name, args.type, args.client), id => `สร้างโปรเจกต์ #${id} แล้ว`, ['createProject', args]);
+    const r = await doit(() => createProject(args.name, args.type, args.client), id => `สร้างโปรเจกต์ ${fmtId(id)} แล้ว`, ['createProject', args]);
     if (r.ok) { F['pj.name'] = ''; F['pj.client'] = ''; } render();
   },
   /* จับคู่ */
@@ -212,13 +212,19 @@ const A = {
       render(); return;
     }
     const publish = !!F['rg.publish'];
-    const r = await doit(() => registerActor(f, sk, publish), id => `สมัครสำเร็จ รหัส #${id}`, ['registerActor', withPhoto({ f, skills: sk, publish })]);
+    const r = await doit(() => registerActor(f, sk, publish), id => `สมัครสำเร็จ รหัส ${fmtId(id)}`, ['registerActor', withPhoto({ f, skills: sk, publish })]);
     if (r.ok) {
       if (typeof draft === 'string') PHOTOS[r.r] = { ver: pv, url: draft };
       setMe(r.r); const a = actorOf(r.r); clearRg(); S.pfLoaded = null; S.page = 'actor_profile';
-      if (a && !a.pub) toast(`สมัครสำเร็จ รหัส #${a.id} · โปรไฟล์ยังซ่อนอยู่ เพิ่มทักษะหรือผลงานแล้วกดเผยแพร่`);
+      if (a && !a.pub) toast(`สมัครสำเร็จ รหัส ${fmtId(a.id)} · โปรไฟล์ยังซ่อนอยู่ เพิ่มทักษะหรือผลงานแล้วกดเผยแพร่`);
       render(); scroller().scrollTo(0, 0);
     } else render();
+  },
+  actor_del: async () => {
+    const me = meActor();
+    const r = await doit(() => deleteActor(me.id), `ลบโปรไฟล์ ${me.name} ออกจากฐานข้อมูลแล้ว`, ['deleteActor', { id: me.id }]);
+    if (r.ok) { delete PHOTOS[me.id]; delete F['del.sure.' + me.id]; S.rgMode = 'new'; clearRg(); S.pfLoaded = null; }
+    render();
   },
   me_change: el => { setMe(Number(el.value)); S.pfLoaded = null; S.rgLoaded = null; S.wkEdit = null; render(); },
   pf_save: async () => {

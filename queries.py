@@ -73,7 +73,7 @@ def list_skills():
 PROFILE_FIELDS = {
     "birth_date": ("date", None),
     "height_cm": ("int", (100, 230)), "weight_kg": ("float", (25, 250)),
-    "bust_chest_cm": ("int", (40, 200)), "waist_cm": ("int", (40, 200)), "hip_cm": ("int", (40, 200)),
+    "bust_chest_in": ("float", (15, 80)), "waist_in": ("float", (15, 80)), "hip_in": ("float", (15, 80)),  # หน่วยนิ้ว
     "shoe_size_eu": ("float", (30, 50)), "clothing_size": ("enum", CLOTHING_SIZES),
     "body_type": ("enum", BODY_TYPE_LABEL), "skin_tone": ("enum", SKIN_TONE_LABEL),
     "hair_color": ("enum", HAIR_COLOR_LABEL), "hair_length": ("enum", HAIR_LENGTH_LABEL),
@@ -81,11 +81,37 @@ PROFILE_FIELDS = {
     "has_tattoo": ("bool", None), "has_piercing": ("bool", None),
     "experience_level": ("enum", EXPERIENCE_LABEL), "province": ("enum", PROVINCES),
     "can_travel": ("bool", None),
+    # ช่องทางติดต่อ
+    "phone": ("phone", None), "email": ("email", None),
+    "line_id": ("text", 50), "instagram": ("text", 60), "facebook": ("text", 120), "tiktok": ("text", 60),
 }
 _PROFILE_NOT_NULL = {"has_tattoo": False, "has_piercing": False, "can_travel": False,
                      "experience_level": "Beginner"}
-_FIELD_TH = {"height_cm": "ส่วนสูง", "weight_kg": "น้ำหนัก", "bust_chest_cm": "รอบอก",
-             "waist_cm": "รอบเอว", "hip_cm": "รอบสะโพก", "shoe_size_eu": "เบอร์รองเท้า"}
+# ช่องที่บังคับกรอก (ตรงกับคอลัมน์ NOT NULL ใน schema.sql) ส่วนชื่อกับเพศบังคับแยกไว้ใน register/update
+REQUIRED_FIELDS = ("birth_date", "height_cm", "phone", "email")
+_FIELD_TH = {"height_cm": "ส่วนสูง", "weight_kg": "น้ำหนัก", "bust_chest_in": "รอบอก",
+             "waist_in": "รอบเอว", "hip_in": "รอบสะโพก", "shoe_size_eu": "เบอร์รองเท้า",
+             "birth_date": "วันเกิด", "phone": "เบอร์โทร", "email": "อีเมล", "line_id": "LINE ID",
+             "instagram": "Instagram", "facebook": "Facebook", "tiktok": "TikTok"}
+_PHONE_RE = re.compile(r"^0[0-9]{8,9}$")
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def clean_phone(v):
+    """รับได้หลายแบบ 081-234-5678 / 081 234 5678 / +66812345678 -> เก็บเป็นตัวเลขล้วน 0812345678"""
+    digits = re.sub(r"[\s\-().]", "", str(v or ""))
+    if digits.startswith("+66"):
+        digits = "0" + digits[3:]
+    if not _PHONE_RE.match(digits):
+        raise BusinessError("เบอร์โทรไม่ถูกต้อง (ตัวเลข 9-10 หลัก ขึ้นต้นด้วย 0 เช่น 0812345678)")
+    return digits
+
+
+def clean_email(v):
+    v = str(v or "").strip().lower()
+    if len(v) > 120 or not _EMAIL_RE.match(v):
+        raise BusinessError("อีเมลไม่ถูกต้อง (ตัวอย่าง name@gmail.com)")
+    return v
 
 
 def clean_profile(profile):
@@ -94,10 +120,22 @@ def clean_profile(profile):
     out = {}
     for col, (kind, rule) in PROFILE_FIELDS.items():
         v = (profile or {}).get(col)
+        if isinstance(v, str):
+            v = v.strip()
         if v in ("", None):
+            if col in REQUIRED_FIELDS:
+                raise BusinessError(f"กรุณากรอก{_FIELD_TH[col]}")
             out[col] = _PROFILE_NOT_NULL.get(col)
             continue
-        if kind == "bool":
+        if kind == "phone":
+            out[col] = clean_phone(v)
+        elif kind == "email":
+            out[col] = clean_email(v)
+        elif kind == "text":
+            if len(v) > rule:
+                raise BusinessError(f"{_FIELD_TH[col]} ยาวเกิน {rule} ตัวอักษร")
+            out[col] = v
+        elif kind == "bool":
             out[col] = bool(v)
         elif kind == "date":
             if not isinstance(v, date):
@@ -226,6 +264,19 @@ def get_photos(actor_ids):
     return {str(r["actor_id"]): {"ver": int(r["photo_ver"]), "url": r["photo"]} for r in rows}
 
 
+def _check_email_free(tx, email, actor_id=None):
+    """อีเมลซ้ำกับคนอื่นไม่ได้ (คอลัมน์ email มี UNIQUE อยู่แล้ว ตรวจก่อนเพื่อแจ้งเป็นภาษาคน)"""
+    if tx.query("SELECT 1 AS x FROM ACTOR WHERE email = %s AND actor_id <> %s", (email, actor_id or 0)):
+        raise BusinessError("อีเมลนี้มีคนใช้สมัครแล้ว")
+
+
+def _check_name_gender(full_name, gender):
+    if not full_name:
+        raise BusinessError("กรุณากรอกชื่อ-นามสกุล")
+    if gender not in ("Male", "Female", "Other"):
+        raise BusinessError("กรุณาเลือกเพศ")
+
+
 def register_actor(full_name, gender, appearance_detail, skill_ids, profile=None, bio=None, publish=True,
                    photo=None, photo_ver=None):
     """ปุ่ม 'สมัครเป็นนักแสดง' : INSERT ACTOR แล้ว INSERT ACTOR_SKILL หลายแถว (ใน transaction เดียว)
@@ -233,8 +284,7 @@ def register_actor(full_name, gender, appearance_detail, skill_ids, profile=None
     publish = ขอเปิดโปรไฟล์ให้คนอื่นเห็นทันที แต่จะเปิดให้ก็ต่อเมื่อมีทักษะอย่างน้อย 1 อย่าง
     photo = รูปโปรไฟล์ (data URL) ไม่บังคับ ถ้ามีจะ INSERT ACTOR_PHOTO ใน transaction เดียวกัน"""
     full_name = (full_name or "").strip()
-    if not full_name:
-        raise BusinessError("กรุณากรอกชื่อ-นามสกุล")
+    _check_name_gender(full_name, gender)
     prof = clean_profile(profile)
     photo = clean_photo(photo) if photo else None
     skill_ids = sorted(set(skill_ids))
@@ -242,6 +292,7 @@ def register_actor(full_name, gender, appearance_detail, skill_ids, profile=None
     vals = [full_name, gender, "Active", (appearance_detail or "").strip() or None, _clean_bio(bio),
             1 if (publish and skill_ids) else 0] + list(prof.values())
     with transaction() as tx:
+        _check_email_free(tx, prof["email"])
         _, actor_id = tx.execute(
             f"INSERT INTO ACTOR ({', '.join(cols)}) VALUES ({_marks(cols)})", vals)
         for sid in skill_ids:
@@ -258,8 +309,7 @@ def update_actor(actor_id, full_name, gender, actor_status, appearance_detail, s
     photo: ไม่ส่งมา = ไม่แตะรูป / None = ลบรูป / data URL = เปลี่ยนรูป
     คืน True/False = หลังบันทึกแล้วโปรไฟล์ยังเปิดให้คนอื่นเห็นอยู่ไหม (ลบทักษะหมดและไม่มีผลงาน = ปิดเอง)"""
     full_name = (full_name or "").strip()
-    if not full_name:
-        raise BusinessError("ชื่อห้ามว่าง")
+    _check_name_gender(full_name, gender)
     if photo is not _KEEP and photo is not None:
         photo = clean_photo(photo)
     sets = ["full_name=%s", "gender=%s", "actor_status=%s", "appearance_detail=%s"]
@@ -272,6 +322,8 @@ def update_actor(actor_id, full_name, gender, actor_status, appearance_detail, s
         sets += [f"{c}=%s" for c in prof]
         vals += list(prof.values())
     with transaction() as tx:
+        if profile is not None:
+            _check_email_free(tx, prof["email"], actor_id)
         tx.execute(f"UPDATE ACTOR SET {', '.join(sets)} WHERE actor_id=%s", vals + [actor_id])
         tx.execute("DELETE FROM ACTOR_SKILL WHERE actor_id=%s", (actor_id,))
         for sid in sorted(set(skill_ids)):
@@ -281,6 +333,26 @@ def update_actor(actor_id, full_name, gender, actor_status, appearance_detail, s
         elif photo is not _KEEP:
             _store_photo(tx, actor_id, photo, _photo_ver(photo_ver))
         return _sync_visibility(tx, actor_id)
+
+
+def delete_actor(actor_id):
+    """ปุ่ม 'ลบโปรไฟล์ถาวร' : DELETE แถวของนักแสดงออกจาก database จริง (ไม่ใช่แค่ซ่อน)
+
+    ลบได้เฉพาะคนที่ยังไม่เคยมีบทใน ROLE เลย เพราะ
+      - ACTED_BY : ROLE (1,1) -- ทุกบทต้องมีนักแสดงเสมอ ถ้าลบนักแสดง บทจะไม่มีเจ้าของ (FK fk_role_actor ไม่ยอมอยู่แล้ว)
+      - ประวัติงวดจ่ายเงินต้องเก็บไว้ (วัตถุประสงค์ข้อ 3) คนที่เคยมีงานให้เปลี่ยนเป็น Inactive หรือซ่อนโปรไฟล์แทน
+    ลำดับ: ลบตารางลูกก่อน (ACTOR_SKILL, PORTFOLIO, ACTOR_PHOTO) แล้วค่อยลบ ACTOR ใน transaction เดียว"""
+    with transaction() as tx:
+        if not tx.query("SELECT actor_id FROM ACTOR WHERE actor_id = %s FOR UPDATE", (actor_id,)):
+            raise BusinessError("ไม่พบนักแสดงคนนี้")
+        n = tx.query("SELECT COUNT(*) AS n FROM `ROLE` WHERE actor_id = %s", (actor_id,))[0]["n"]
+        if n:
+            raise BusinessError(f"ลบไม่ได้ เพราะมีประวัติงาน {n} บท (ต้องเก็บไว้ตรวจสอบการจ่ายเงิน) "
+                                "ให้เปลี่ยนสถานะเป็นพักงาน หรือกดซ่อนโปรไฟล์แทน")
+        tx.execute("DELETE FROM ACTOR_SKILL WHERE actor_id = %s", (actor_id,))
+        tx.execute("DELETE FROM PORTFOLIO   WHERE actor_id = %s", (actor_id,))
+        tx.execute("DELETE FROM ACTOR_PHOTO WHERE actor_id = %s", (actor_id,))
+        tx.execute("DELETE FROM ACTOR       WHERE actor_id = %s", (actor_id,))
 
 
 # =====================================================================

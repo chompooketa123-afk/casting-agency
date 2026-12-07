@@ -113,6 +113,7 @@ casting-app/
 - หน้า **แคตตาล็อกนักแสดง** → `search_actors` → SELECT ACTOR (กรองรูปลักษณ์/ทักษะใน SQL ชุดเดียว และเอาเฉพาะ `is_public = 1`) และปุ่ม **ดูโปรไฟล์** → `get_actor` + `get_actor_skills` + `list_works` → SELECT ACTOR, ACTOR_SKILL JOIN SKILL, PORTFOLIO
 - ปุ่ม **สมัครเป็นนักแสดง** → `register_actor` → INSERT ACTOR (รวมคอลัมน์รูปลักษณ์ทั้งหมด) แล้ว INSERT ACTOR_SKILL หลายแถว (transaction เดียว) ตั้ง `is_public = 1` ให้เฉพาะเมื่อติ๊กเผยแพร่และมีทักษะอย่างน้อย 1 อย่าง
 - ปุ่ม **บันทึกโปรไฟล์** → `update_actor` → UPDATE ACTOR, DELETE ทักษะเก่าใน ACTOR_SKILL, INSERT ทักษะใหม่ (ถ้าลบทักษะหมดและไม่มีผลงาน ระบบปิดโปรไฟล์ให้เอง)
+- ปุ่ม **ลบโปรไฟล์นี้** (ท้ายหน้าแก้โปรไฟล์) → `delete_actor` → DELETE ACTOR_SKILL, PORTFOLIO, ACTOR_PHOTO แล้ว DELETE ACTOR (transaction เดียว) ลบได้เฉพาะคนที่ยังไม่เคยมีบทใน ROLE
 - หน้า **โปรไฟล์และผลงานของฉัน** (`actor_profile.py`)
   - ปุ่ม **เผยแพร่โปรไฟล์ / ซ่อนโปรไฟล์** → `set_profile_public` → UPDATE ACTOR.is_public (เผยแพร่ได้เมื่อมีทักษะหรือผลงานอย่างน้อย 1 อย่าง ถ้าไม่ได้ใส่อะไรเลย กดไม่ได้)
   - ปุ่ม **บันทึกชื่อและแท็ก** → `update_actor` (ชื่อ, แนะนำตัว, ทักษะ)
@@ -234,7 +235,7 @@ python tests/test_pages.py    # เปิดหน้าเว็บ กดป�
 
 ## 11. ขอบเขตที่ตั้งใจไม่ทำ (ตรงกับสไลด์)
 
-ระบบบัญชี-ภาษีนิติบุคคล, ระบบทำสัญญาจ้างเต็มรูปแบบ, ระบบ login, การลบโปรเจกต์/นักแสดง (ใช้สถานะ Cancelled / Inactive แทน เพื่อเก็บประวัติ)
+ระบบบัญชี-ภาษีนิติบุคคล, ระบบทำสัญญาจ้างเต็มรูปแบบ, ระบบ login (ER ไม่มีตารางผู้ใช้), การลบโปรเจกต์ และการลบนักแสดงที่เคยมีบทแล้ว (ใช้สถานะ Cancelled / Inactive แทน เพื่อเก็บประวัติการจ่ายเงิน) ส่วนนักแสดงที่ยังไม่เคยมีบท ลบแถวทิ้งได้จริง
 
 ---
 
@@ -263,12 +264,21 @@ python tests/test_pages.py    # เปิดหน้าเว็บ กดป�
 
 ---
 
-## 13. สิ่งที่เพิ่มในรอบนี้ และต้องแก้ ER / สไลด์ให้ตรง
+## 12.5 รอบล่าสุด (ต้องแก้ ER / สไลด์ให้ตรง)
+
+- **ช่องทางติดต่อใน ACTOR:** `phone` (NOT NULL, CHECK ตัวเลข 9-10 หลักขึ้นต้น 0), `email` (NOT NULL, UNIQUE, CHECK รูปแบบ x@y.z), `line_id`, `instagram`, `facebook`, `tiktok` (ไม่บังคับ)
+- **ช่องบังคับ:** ชื่อ เพศ วันเกิด ส่วนสูง เบอร์โทร อีเมล (`birth_date`, `height_cm` เปลี่ยนเป็น NOT NULL) ตรวจทั้งใน schema และใน `clean_profile` ส่วนสัดส่วนอื่นไม่บังคับ
+- **สัดส่วนเป็นนิ้ว:** `bust_chest_in`, `waist_in`, `hip_in` DECIMAL(4,1) CHECK 15-80
+- **ลบโปรไฟล์ถาวร:** `delete_actor` (ดูหัวข้อ 5)
+- **รหัสบนหน้าเว็บโชว์เป็น #001** (`fmtId` ใน ui/core.js, `fmt_id` ใน ui.py) ในฐานข้อมูลยังเป็นตัวเลขเหมือนเดิม
+- ฐานข้อมูลบนคลาวด์ที่มีข้อมูลอยู่แล้ว: รัน `sql/migrate_cloud.sql` ใน TiDB SQL Editor ก่อน merge เข้า main
+
+## 13. สิ่งที่เพิ่มในรอบก่อน และต้องแก้ ER / สไลด์ให้ตรง
 
 **ตาราง ACTOR เพิ่มคอลัมน์รูปลักษณ์** (เดิมมีแค่ `appearance_detail` เป็นข้อความอิสระ ค้นหาตามเงื่อนไขจริงไม่ได้) คอลัมน์เดิมทั้งหมดยังอยู่ ไม่ได้ลบหรือเปลี่ยนชื่อ
 
 - ข้อมูลพื้นฐาน: `birth_date`, `province`, `experience_level` (Beginner/Intermediate/Professional), `can_travel`
-- สัดส่วน: `height_cm`, `weight_kg`, `bust_chest_cm`, `waist_cm`, `hip_cm`, `shoe_size_eu`, `clothing_size` (XS-XXL), `body_type` (Slim/Athletic/Average/Curvy/Plus_Size/Muscular)
+- สัดส่วน: `height_cm`, `weight_kg`, `bust_chest_in`, `waist_in`, `hip_in` (รอบอก/เอว/สะโพก หน่วยนิ้ว), `shoe_size_eu`, `clothing_size` (XS-XXL), `body_type` (Slim/Athletic/Average/Curvy/Plus_Size/Muscular)
 - ลักษณะ: `skin_tone`, `hair_color`, `hair_length`, `hair_texture`, `eye_color`, `has_tattoo`, `has_piercing`
 - ทุกคอลัมน์ที่เป็นชุดค่า (enum) มี CHECK constraint ใน `schema.sql` และช่วงตัวเลขมี CHECK เช่น ส่วนสูง 100-230
 - **อายุต้อง 18 ปีขึ้นไป** ตรวจในโค้ด (`clean_profile` ใน queries.py) ไม่ได้ใช้ CHECK เพราะ CHECK ใช้ `CURDATE()` ไม่ได้ ให้บอกอาจารย์ตามนี้

@@ -37,9 +37,9 @@ def profile_form(key, base=None, with_status=False):
     b = base or {}
     out = {}
     ui.section("ข้อมูลพื้นฐาน", no=1)
-    name = st.text_input("ชื่อ-นามสกุล", value=b.get("full_name", ""), key=f"{key}_name")
+    name = st.text_input("ชื่อ-นามสกุล *", value=b.get("full_name", ""), key=f"{key}_name")
     c1, c2 = st.columns(2)
-    gender = c1.radio("เพศ", list(GENDER_LABEL), format_func=GENDER_LABEL.get, horizontal=True, key=f"{key}_gender",
+    gender = c1.radio("เพศ *", list(GENDER_LABEL), format_func=GENDER_LABEL.get, horizontal=True, key=f"{key}_gender",
                       index=list(GENDER_LABEL).index(b["gender"]) if b.get("gender") in GENDER_LABEL else 0)
     status = b.get("actor_status", "Active")
     if with_status:
@@ -49,23 +49,33 @@ def profile_form(key, base=None, with_status=False):
     bio = st.text_area("แนะนำตัวสั้นๆ (ไม่บังคับ)", value=b.get("bio") or "", max_chars=500, key=f"{key}_bio",
                        placeholder="เช่น นางแบบสายแฟชั่นและโฆษณา ถนัดเดินรันเวย์ พูดอังกฤษได้")
     c1, c2, c3 = st.columns(3)
-    out["birth_date"] = c1.date_input("วันเกิด (ต้องอายุ 18 ปีขึ้นไป)", value=b.get("birth_date") or date(2000, 1, 1),
+    out["birth_date"] = c1.date_input("วันเกิด * (ต้องอายุ 18 ปีขึ้นไป)", value=b.get("birth_date") or date(2000, 1, 1),
                                       min_value=date(1940, 1, 1), max_value=date.today(), key=f"{key}_bd")
     out["province"] = _pick("จังหวัดที่อยู่", {p: p for p in PROVINCES}, b.get("province") or "กรุงเทพมหานคร", f"{key}_prov", c2)
     out["experience_level"] = _pick("ระดับประสบการณ์", EXPERIENCE_LABEL, b.get("experience_level"), f"{key}_exp", c3)
     out["can_travel"] = st.toggle("เดินทางไปถ่ายงานต่างจังหวัดได้", value=bool(b.get("can_travel")), key=f"{key}_travel")
 
+    ui.section("ช่องทางติดต่อ", "ช่องที่มี * ต้องกรอก ผู้จัดงานใช้ติดต่อเรื่องงาน")
+    c1, c2 = st.columns(2)
+    out["phone"] = c1.text_input("เบอร์โทร *", value=b.get("phone") or "", placeholder="0812345678", key=f"{key}_phone")
+    out["email"] = c2.text_input("อีเมล *", value=b.get("email") or "", placeholder="name@gmail.com", key=f"{key}_email")
+    c1, c2, c3, c4 = st.columns(4)
+    out["line_id"] = c1.text_input("LINE ID", value=b.get("line_id") or "", key=f"{key}_line")
+    out["instagram"] = c2.text_input("Instagram", value=b.get("instagram") or "", placeholder="@ชื่อ", key=f"{key}_ig")
+    out["facebook"] = c3.text_input("Facebook", value=b.get("facebook") or "", key=f"{key}_fb")
+    out["tiktok"] = c4.text_input("TikTok", value=b.get("tiktok") or "", placeholder="@ชื่อ", key=f"{key}_tt")
+
     ui.section("รูปร่างและสัดส่วน", "ใช้ตามจริง ผู้จัดงานใช้คัดชุดและคัดคนให้ตรงบท", no=2)
     c1, c2, c3, c4 = st.columns(4)
-    out["height_cm"] = c1.number_input("ส่วนสูง (ซม.)", 100, 230, int(b.get("height_cm") or 165), key=f"{key}_h")
+    out["height_cm"] = c1.number_input("ส่วนสูง (ซม.) *", 100, 230, int(b.get("height_cm") or 165), key=f"{key}_h")
     out["weight_kg"] = c2.number_input("น้ำหนัก (กก.)", 25.0, 250.0, float(b.get("weight_kg") or 55.0), step=0.5, key=f"{key}_w")
     out["shoe_size_eu"] = c3.number_input("เบอร์รองเท้า (EU)", 30.0, 50.0, float(b.get("shoe_size_eu") or 38.0), step=0.5, key=f"{key}_shoe")
     out["clothing_size"] = c4.selectbox("ไซซ์เสื้อ", CLOTHING_SIZES, key=f"{key}_size",
                                         index=CLOTHING_SIZES.index(b["clothing_size"]) if b.get("clothing_size") in CLOTHING_SIZES else 1)
     c1, c2, c3, c4 = st.columns(4)
-    out["bust_chest_cm"] = c1.number_input("รอบอก/หน้าอก (ซม.)", 40, 200, int(b.get("bust_chest_cm") or 85), key=f"{key}_bust")
-    out["waist_cm"] = c2.number_input("รอบเอว (ซม.)", 40, 200, int(b.get("waist_cm") or 65), key=f"{key}_waist")
-    out["hip_cm"] = c3.number_input("รอบสะโพก (ซม.)", 40, 200, int(b.get("hip_cm") or 90), key=f"{key}_hip")
+    out["bust_chest_in"] = c1.number_input("รอบอก/หน้าอก (นิ้ว)", 15.0, 80.0, float(b.get("bust_chest_in") or 33), 0.5, key=f"{key}_bust")
+    out["waist_in"] = c2.number_input("รอบเอว (นิ้ว)", 15.0, 80.0, float(b.get("waist_in") or 26), 0.5, key=f"{key}_waist")
+    out["hip_in"] = c3.number_input("รอบสะโพก (นิ้ว)", 15.0, 80.0, float(b.get("hip_in") or 35), 0.5, key=f"{key}_hip")
     out["body_type"] = _pick("รูปร่าง", BODY_TYPE_LABEL, b.get("body_type"), f"{key}_body", c4)
 
     ui.section("ลักษณะภายนอก", no=3)
@@ -117,9 +127,9 @@ with tab_new:
             st.session_state["reg_nonce"] = nonce + 1
             st.session_state["current_actor_id"] = new_id
             if publish and vals["skills"]:
-                ui.flash(f"สมัครสำเร็จ รหัสนักแสดงของคุณคือ #{new_id} โปรไฟล์เผยแพร่แล้ว ไปเพิ่มผลงานได้ที่ 'โปรไฟล์และผลงานของฉัน'")
+                ui.flash(f"สมัครสำเร็จ รหัสนักแสดงของคุณคือ {ui.fmt_id(new_id)} โปรไฟล์เผยแพร่แล้ว ไปเพิ่มผลงานได้ที่ 'โปรไฟล์และผลงานของฉัน'")
             else:
-                ui.flash(f"สมัครสำเร็จ รหัส #{new_id} แต่โปรไฟล์ยังซ่อนอยู่ (ยังไม่มีทักษะหรือไม่ได้เลือกเผยแพร่) "
+                ui.flash(f"สมัครสำเร็จ รหัส {ui.fmt_id(new_id)} แต่โปรไฟล์ยังซ่อนอยู่ (ยังไม่มีทักษะหรือไม่ได้เลือกเผยแพร่) "
                          "ไปที่ 'โปรไฟล์และผลงานของฉัน' เพื่อเพิ่มแท็กหรือผลงานแล้วกดเผยแพร่", "warning")
             st.rerun()
 
@@ -147,3 +157,14 @@ with tab_edit:
                 else:
                     ui.flash("บันทึกโปรไฟล์แล้ว")
                 st.rerun()
+
+        with st.expander("ลบโปรไฟล์ถาวร"):
+            st.caption("ลบแถวของนักแสดงออกจากตาราง ACTOR พร้อมทักษะ ผลงาน และรูป ย้อนกลับไม่ได้ "
+                       "ลบได้เฉพาะคนที่ยังไม่เคยได้บท ถ้าเคยมีงานแล้วให้ตั้งสถานะพักงานแทน")
+            sure = st.checkbox("ฉันเข้าใจว่าข้อมูลจะหายถาวร", key=f"del_sure_{actor_id}")
+            if st.button("ลบโปรไฟล์นี้", type="secondary", disabled=not sure, key=f"del_{actor_id}"):
+                ok, _ = ui.do(q.delete_actor, actor_id, rerun=False)
+                if ok:
+                    st.session_state.pop("current_actor_id", None)
+                    ui.flash("ลบโปรไฟล์ออกจากฐานข้อมูลแล้ว")
+                    st.rerun()
