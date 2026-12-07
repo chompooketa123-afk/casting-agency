@@ -162,6 +162,8 @@ def _():
     at.text_input(key="reg0_name").set_value("ผู้สมัคร ทดสอบ")
     at.selectbox(key="reg0_hc").set_value("Red")
     at.number_input(key="reg0_h").set_value(171)
+    at.text_input(key="reg0_phone").set_value("081-555-1234")
+    at.text_input(key="reg0_email").set_value("page.test@example.com")
     at.multiselect(key="reg0_sk_Language").set_value([1])
     at.multiselect(key="reg0_sk_Performance").set_value([5]).run()
     [b for b in at.button if b.label == "สมัครเป็นนักแสดง"][0].click().run()

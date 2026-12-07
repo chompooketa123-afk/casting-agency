@@ -60,13 +60,13 @@ function compCard(a) {
   const age = ageOf(a.birth);
   return `<div class="comp"><div class="tcard ${tileOf(a)} ${a.status !== 'Active' ? 'off' : ''}"><div class="frame">${avatar(a)}</div></div>
     <div class="info"><div class="nm">${esc(a.name)}</div>
-    <div class="meta"><b>#${a.id}</b> · ${L.gender[a.gender] || ''}${age != null ? ` · ${age} ปี` : ''}${a.exp ? ` · ${L.exp[a.exp]}` : ''}${a.prov ? ` · ${esc(a.prov)}` : ''}</div>
+    <div class="meta"><b>${fmtId(a.id)}</b> · ${L.gender[a.gender] || ''}${age != null ? ` · ${age} ปี` : ''}${a.exp ? ` · ${L.exp[a.exp]}` : ''}${a.prov ? ` · ${esc(a.prov)}` : ''}</div>
     ${a.look ? `<div class="look">${esc(a.look)}</div>` : ''}
     <div style="margin-top:.4rem">${chips(a.skills.slice(0, 8).map(skillName))}${a.skills.length > 8 ? `<span class="chip">+${a.skills.length - 8}</span>` : ''}</div></div></div>`;
 }
 function vitals(a) {
   const v = (l, x, u) => x == null || x === '' ? '' : `<div><span>${l}</span><b>${esc(x)}</b><small>${u}</small></div>`;
-  return `<div class="vitals">${v('ส่วนสูง', a.h, 'ซม.')}${v('น้ำหนัก', a.w, 'กก.')}${v('รอบอก', a.bust, 'ซม.')}${v('รอบเอว', a.waist, 'ซม.')}${v('รอบสะโพก', a.hip, 'ซม.')}${v('รองเท้า', a.shoe, 'EU')}${v('ไซซ์', a.size, '')}</div>`;
+  return `<div class="vitals">${v('ส่วนสูง', a.h, 'ซม.')}${v('น้ำหนัก', a.w, 'กก.')}${v('รอบอก', a.bust, 'นิ้ว')}${v('รอบเอว', a.waist, 'นิ้ว')}${v('รอบสะโพก', a.hip, 'นิ้ว')}${v('รองเท้า', a.shoe, 'EU')}${v('ไซซ์', a.size, '')}</div>`;
 }
 function looksText(a) {
   const p = [];
@@ -78,13 +78,17 @@ function looksText(a) {
 function workHtml(w) {
   return `<div class="work"><div class="yr">${w.year}</div><div><h4>${esc(w.title)}</h4><div class="wm">${L.work[w.type]}${w.role ? ` · รับบท ${esc(w.role)}` : ''}</div>${w.desc ? `<p>${esc(w.desc)}</p>` : ''}${w.url ? `<a class="wlink" href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">ดูผลงาน ↗</a>` : ''}</div></div>`;
 }
+function contactHtml(a) {
+  const it = [['โทร', a.phone], ['อีเมล', a.email], ['LINE', a.line], ['IG', a.ig], ['FB', a.fb], ['TikTok', a.tt]].filter(x => x[1]);
+  return it.length ? `<div class="look" style="margin-top:.5rem">${it.map(([k, v]) => `${k} <b>${esc(v)}</b>`).join(' · ')}</div>` : '';
+}
 function profileHtml(a) {
   const groups = SKILL_TYPES.map(t => ({ t, items: a.skills.map(i => DB.skills.find(s => s.id === i)).filter(s => s && s.type === t) })).filter(g => g.items.length);
   const age = ageOf(a.birth);
   return `<div class="comp"><div class="tcard ${tileOf(a)}"><div class="frame">${avatar(a)}</div></div>
     <div class="info"><div class="nm">${esc(a.name)}</div>
-    <div class="meta"><b>#${a.id}</b> · ${L.gender[a.gender]}${age != null ? ` · ${age} ปี` : ''}${a.exp ? ` · ${L.exp[a.exp]}` : ''}${a.prov ? ` · ${esc(a.prov)}` : ''} &nbsp;${actorBadge(a)}</div>
-    ${a.bio ? `<div class="bio">“${esc(a.bio)}”</div>` : ''}${vitals(a)}<div class="look">${esc(looksText(a))}</div>${a.look ? `<div class="look" style="color:var(--muted)">${esc(a.look)}</div>` : ''}</div></div>
+    <div class="meta"><b>${fmtId(a.id)}</b> · ${L.gender[a.gender]}${age != null ? ` · ${age} ปี` : ''}${a.exp ? ` · ${L.exp[a.exp]}` : ''}${a.prov ? ` · ${esc(a.prov)}` : ''} &nbsp;${actorBadge(a)}</div>
+    ${a.bio ? `<div class="bio">“${esc(a.bio)}”</div>` : ''}${vitals(a)}<div class="look">${esc(looksText(a))}</div>${a.look ? `<div class="look" style="color:var(--muted)">${esc(a.look)}</div>` : ''}${contactHtml(a)}</div></div>
     ${sec('ทักษะ', `${a.skills.length} อย่าง`)}
     ${groups.length ? groups.map(g => `<div class="skillgroup"><h5>${L.skillType[g.t]}</h5>${chips(g.items.map(s => s.name))}</div>`).join('') : '<div class="empty">ยังไม่ได้เลือกทักษะ</div>'}
     ${sec('ผลงาน', `${a.works.length} ชิ้น`)}
@@ -116,7 +120,7 @@ function meActor() { return actorOf(DB.me) || DB.actors[0]; }
 function actorBar() {
   const me = meActor();
   return `<div class="card" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1rem;align-items:end"><div class="field"><label>คุณคือใคร (เดโมนี้ไม่มีระบบล็อกอิน เลือกชื่อตัวเองจากรายการ)</label>
-    <select data-chg="me_change">${DB.actors.slice().sort(byName).map(a => opt(a.id, `${a.name} (#${a.id})${a.pub ? '' : ' · ซ่อนอยู่'}`, me.id)).join('')}</select></div>
+    <select data-chg="me_change">${DB.actors.slice().sort(byName).map(a => opt(a.id, `${a.name} (${fmtId(a.id)})${a.pub ? '' : ' · ซ่อนอยู่'}`, me.id)).join('')}</select></div>
     <button class="btn sm" data-act="nav" data-p="actor_register" data-mode="new">+ สมัครเป็นนักแสดงใหม่</button></div>`;
 }
 
@@ -189,7 +193,7 @@ function pgProjects() {
     `<div class="form-card"><div class="grid g3">${fld('ชื่อโปรเจกต์', inp('pj.name', { ph: 'เช่น ซีรีส์ รักในเงา' }))}${fld('ชื่อลูกค้า / สตูดิโอ', inp('pj.client', { ph: 'เช่น ABC Studio' }))}${fld('ประเภท', sel('pj.type', objOpts(L.projType)))}</div>
     <div class="btns"><button class="btn primary" data-act="proj_create">สร้างโปรเจกต์</button></div></div>` +
     sec('โปรเจกต์ทั้งหมด', `${pr.length} รายการ`) +
-    `<div class="cardlist">${pr.map(p => `<div class="card"><div class="rhead"><div><h3>${esc(p.name)}</h3><div class="sub">#${p.id} · ${L.projType[p.type]} · ลูกค้า ${esc(p.client)} · ${DB.roles.filter(r => r.project === p.id).length} บท</div></div>
+    `<div class="cardlist">${pr.map(p => `<div class="card"><div class="rhead"><div><h3>${esc(p.name)}</h3><div class="sub">${fmtId(p.id)} · ${L.projType[p.type]} · ลูกค้า ${esc(p.client)} · ${DB.roles.filter(r => r.project === p.id).length} บท</div></div>
       <div class="field" style="min-width:12rem"><label>สถานะ</label><select data-chg="proj_status" data-id="${p.id}">${objOpts(L.projSt).map(([v, l]) => opt(v, l, p.status)).join('')}</select></div></div></div>`).join('')}</div>`;
 }
 
@@ -214,7 +218,7 @@ function pgCasting() {
   if (!projects.length) return pgHead('สำหรับผู้จัดงาน', 'สร้างบท + จับคู่นักแสดง', '') + alertBox('warn', 'ยังไม่มีโปรเจกต์ที่เปิดอยู่ ไปสร้างที่หน้า “โปรเจกต์” ก่อน');
   const m = S.match;
   let out = pgHead('สำหรับผู้จัดงาน', 'สร้างบท + จับคู่นักแสดง', 'กรอกรายละเอียดบท ระบบคัดนักแสดงที่ทักษะครบและคิวไม่ชน แล้วคุณเลือกได้ 1 คน') +
-    `<div class="form-card">${fld('โปรเจกต์', sel('cast.project', projects.map(p => [p.id, `#${p.id} ${p.name} (ลูกค้า: ${p.client})`])))}</div>` +
+    `<div class="form-card">${fld('โปรเจกต์', sel('cast.project', projects.map(p => [p.id, `${fmtId(p.id)} ${p.name} (ลูกค้า: ${p.client})`])))}</div>` +
     sec('รายละเอียดบท', '', 1) +
     `<div class="form-card"><div class="grid g2">${fld('ชื่อบท', inp('cast.role', { ph: 'เช่น นางเอก, พรีเซนเตอร์' }))}${fld('ค่าตัวที่ตกลง (บาท)', inp('cast.fee', { type: 'number', attr: 'min="0" step="1000" inputmode="decimal"' }))}</div>
     <div class="lab" style="margin:1rem 0 .2rem">ทักษะที่บทนี้ต้องการ <span class="hint">(ต้องมีครบทุกข้อที่เลือก · ไม่เลือกเลย = ไม่ระบุทักษะ เช่น ตัวประกอบ)</span></div>${skillPicker('cast.sk')}
@@ -231,14 +235,14 @@ function pgCasting() {
     sec('ค้นหานักแสดงที่เหมาะสม', '', 4) + `<div class="btns" style="margin-top:0"><button class="btn primary" data-act="cast_find">ค้นหานักแสดงที่เหมาะสม</button></div>`;
   if (m) {
     const tab = S.tab.cast || 'ok';
-    out += `<hr style="border:0;border-top:1px solid var(--line);margin:2rem 0">` + sec(`ผลค้นหาสำหรับบท ${m.roleName}`, `โปรเจกต์ #${m.project}`) +
+    out += `<hr style="border:0;border-top:1px solid var(--line);margin:2rem 0">` + sec(`ผลค้นหาสำหรับบท ${m.roleName}`, `โปรเจกต์ ${fmtId(m.project)}`) +
       `<div class="note"><b>ทักษะที่ต้องมี</b> ${esc(m.skills.map(skillName).join(', ') || 'ไม่ระบุ')}<br><b>ช่วงเวลา</b> ${esc(m.slots.map(s => `${L.event[s.type]} ${s.date} ${s.start}-${s.end}`).join(' | ') || 'ไม่มีนัด')}</div>
       <details class="fold"><summary>ดูเงื่อนไขที่ใช้จับคู่ (SQL)</summary><div class="in"><pre style="overflow-x:auto;font-size:.8rem;margin:0;white-space:pre">${esc(m.sql)}</pre></div></details>
       <div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'ok'}" data-act="tab" data-k="cast" data-v="ok">ผ่านเกณฑ์ (${m.eligible.length})</button><button role="tab" aria-selected="${tab === 'no'}" data-act="tab" data-k="cast" data-v="no">ถูกตัดออก (${m.excluded.length})</button></div>`;
     if (tab === 'ok') {
       out += m.eligible.length ? `<div class="cardlist">${m.eligible.map(id => actorOf(id)).filter(Boolean).map(a => `<div class="card" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1rem;align-items:center">${compCard(a)}<button class="btn primary" data-act="cast_pick" data-id="${a.id}">เลือกคนนี้</button></div>`).join('')}</div>`
         : alertBox('warn', 'ไม่มีนักแสดงที่ผ่านทุกเงื่อนไข ลองลดทักษะที่ต้องการ หรือเปลี่ยนช่วงเวลา (ดูเหตุผลที่แท็บถัดไป)');
-    } else out += tableHtml([{ h: 'รหัส', f: r => `<span class="idc">#${r.id}</span>` }, { h: 'ชื่อ', f: r => esc(r.name) }, { h: 'เหตุผลที่ถูกตัดออก', f: r => r.reasons.map(esc).join('<br>') }], m.excluded);
+    } else out += tableHtml([{ h: 'รหัส', f: r => `<span class="idc">${fmtId(r.id)}</span>` }, { h: 'ชื่อ', f: r => esc(r.name) }, { h: 'เหตุผลที่ถูกตัดออก', f: r => r.reasons.map(esc).join('<br>') }], m.excluded);
     out += `<div class="btns"><button class="btn" data-act="cast_clear">ล้างผลการค้นหา</button></div>`;
   }
   return out;
@@ -255,10 +259,10 @@ function pgRoles() {
   const pid = Number(fv('rl.proj', 0)) || 0;
   const roles = DB.roles.filter(r => !pid || r.project === pid).sort((a, b) => b.id - a.id);
   return pgHead('สำหรับผู้จัดงาน', 'จัดการบท / ยกเลิกการจ้าง', 'ดูทุกบทพร้อมนักแสดงที่ถูกเลือก และยกเลิกการจ้างได้ งวดที่ยังไม่จ่ายจะถูกยกเลิกให้ด้วย') +
-    `<div class="card" style="max-width:30rem">${fld('กรองตามโปรเจกต์', sel('rl.proj', [[0, 'ทุกโปรเจกต์'], ...DB.projects.map(p => [p.id, `#${p.id} ${p.name}`])], { chg: 'rerender' }))}</div><div style="height:1rem"></div>` +
+    `<div class="card" style="max-width:30rem">${fld('กรองตามโปรเจกต์', sel('rl.proj', [[0, 'ทุกโปรเจกต์'], ...DB.projects.map(p => [p.id, `${fmtId(p.id)} ${p.name}`])], { chg: 'rerender' }))}</div><div style="height:1rem"></div>` +
     (roles.length ? `<div class="cardlist">${roles.map(r => {
       const a = actorOf(r.actor), can = BUSY.includes(r.status), sure = !!S.confirmCancel[r.id];
-      return `<div class="card">${roleHead(r, `โปรเจกต์ ${projOf(r.project).name} · นักแสดง ${a.name} (#${a.id})`)}${roleDetail(r)}
+      return `<div class="card">${roleHead(r, `โปรเจกต์ ${projOf(r.project).name} · นักแสดง ${a.name} (${fmtId(a.id)})`)}${roleDetail(r)}
         ${can ? `<div class="btns"><label class="toggle"><input type="checkbox" data-act="sure" data-id="${r.id}" ${sure ? 'checked' : ''}> ยืนยันว่าต้องการยกเลิกการจ้างบทนี้</label><button class="btn danger sm" data-act="role_cancel" data-id="${r.id}" ${sure ? '' : 'disabled'}>ยกเลิกการจ้าง</button></div>` : ''}</div>`;
     }).join('')}</div>` : alertBox('info', 'ยังไม่มีบทในโปรเจกต์นี้'));
 }
@@ -269,7 +273,7 @@ function pgOrgPay() {
   const all = allPayments(), ov = all.filter(isOverdue);
   return pgHead('สำหรับผู้จัดงาน', 'งวดจ่ายเงิน', 'บันทึกว่าจ่ายแล้วได้เฉพาะบทที่นักแสดงยืนยัน และกดซ้ำไม่ได้') +
     `<div class="stats">${stat('รอจ่าย', money(all.filter(p => p.status === 'Pending').reduce((s, p) => s + p.amount, 0)), 'บาท')}${stat('จ่ายแล้ว', money(all.filter(p => p.status === 'Paid').reduce((s, p) => s + p.amount, 0)), 'บาท', 'ok')}${stat('งวดเลยกำหนด', ov.length, ov.length ? `รวม ${money(ov.reduce((s, p) => s + p.amount, 0))} บาท` : 'ไม่มีงวดค้าง', ov.length ? 'bad' : 'ok')}</div>
-    <div class="card"><div class="grid g3">${fld('สถานะงวด', sel('op.st', objOpts(L.paySt, 'ทุกสถานะ'), { chg: 'rerender' }))}${fld('โปรเจกต์', sel('op.proj', [[0, 'ทุกโปรเจกต์'], ...DB.projects.map(p => [p.id, `#${p.id} ${p.name}`])], { chg: 'rerender' }))}<div class="field"><label>&nbsp;</label>${chk('op.od', 'เฉพาะที่เลยกำหนด').replace('<input', '<input data-chg="rerender"')}</div></div></div><div style="height:1rem"></div>` +
+    <div class="card"><div class="grid g3">${fld('สถานะงวด', sel('op.st', objOpts(L.paySt, 'ทุกสถานะ'), { chg: 'rerender' }))}${fld('โปรเจกต์', sel('op.proj', [[0, 'ทุกโปรเจกต์'], ...DB.projects.map(p => [p.id, `${fmtId(p.id)} ${p.name}`])], { chg: 'rerender' }))}<div class="field"><label>&nbsp;</label>${chk('op.od', 'เฉพาะที่เลยกำหนด').replace('<input', '<input data-chg="rerender"')}</div></div></div><div style="height:1rem"></div>` +
     tableHtml([{ h: 'โปรเจกต์ / บท', f: p => `<b>${esc(p.project.name)}</b><br><span class="hint">${esc(p.role.name)}</span>` }, { h: 'นักแสดง', f: p => esc(p.actor.name) }, { h: 'บท', f: p => roleBadge(p.role.status) },
       { h: 'ครบกำหนด', f: p => thDate(p.due) }, { h: 'จำนวนเงิน (บาท)', num: 1, f: p => money(p.amount) }, { h: 'สถานะ', f: p => payBadge(p) },
       { h: '', f: p => p.status === 'Pending' ? `<button class="btn sm primary" data-act="pay_mark" data-id="${p.id}">บันทึกจ่าย</button>` : '' }], rows);
@@ -298,7 +302,7 @@ function pgDash() {
 }
 
 /* ---------- ฝั่งนักแสดง ---------- */
-const RG = ['name', 'gender', 'status', 'birth', 'prov', 'exp', 'h', 'w', 'bust', 'waist', 'hip', 'shoe', 'size', 'body', 'skin', 'hairC', 'hairL', 'hairT', 'eye', 'look', 'bio'];
+const RG = ['name', 'gender', 'status', 'birth', 'prov', 'exp', 'h', 'w', 'bust', 'waist', 'hip', 'shoe', 'size', 'body', 'skin', 'hairC', 'hairL', 'hairT', 'eye', 'look', 'bio', 'phone', 'email', 'line', 'ig', 'fb', 'tt'];
 /* กล่องรูปโปรไฟล์ mode 'rg' = ฟอร์มสมัคร/แก้ไข (รูปที่เลือกเป็นฉบับร่าง บันทึกพร้อมฟอร์ม) / 'pf' = หน้าโปรไฟล์ (อัปโหลดทันที) */
 function photoBox(mode) {
   const me = meActor(), editing = mode === 'pf' || S.rgMode === 'edit';
@@ -337,20 +341,31 @@ function pgRegister() {
     `<div class="tabs" role="tablist"><button role="tab" aria-selected="${!edit}" data-act="rg_mode" data-v="new">สมัครใหม่</button><button role="tab" aria-selected="${edit}" data-act="rg_mode" data-v="edit">แก้โปรไฟล์ของฉัน</button></div>` +
     (edit ? actorBar() + '<div style="height:1rem"></div>' : '') +
     sec('รูปโปรไฟล์', 'ไม่บังคับ ใส่รูปแล้วผู้จัดงานจะเห็นหน้าคุณตอนเลือกนักแสดง') + `<div class="form-card">${photoBox('rg')}</div>` +
-    sec('ข้อมูลหลัก') + `<div class="form-card"><div class="grid g3">${fld('ชื่อ-นามสกุล', inp(r('name'), { ph: 'เช่น สมหญิง ใจดี' }))}${fld('เพศ', sel(r('gender'), objOpts(L.gender), { def: 'Female' }))}${edit ? fld('สถานะ', sel(r('status'), objOpts(L.actorSt))) : fld('วันเกิด', inp(r('birth'), { type: 'date' }))}
-      ${edit ? fld('วันเกิด', inp(r('birth'), { type: 'date' })) : ''}${fld('จังหวัด', sel(r('prov'), [['', 'ไม่ระบุ'], ...PROVINCES.map(x => [x, x])]))}${fld('ระดับประสบการณ์', sel(r('exp'), objOpts(L.exp), { def: 'Beginner' }))}</div>
+    sec('ข้อมูลหลัก') + `<div class="form-card"><div class="grid g3">${fld('ชื่อ-นามสกุล *', inp(r('name'), { ph: 'เช่น สมหญิง ใจดี' }))}${fld('เพศ *', sel(r('gender'), objOpts(L.gender), { def: 'Female' }))}${edit ? fld('สถานะ', sel(r('status'), objOpts(L.actorSt))) : fld('วันเกิด *', inp(r('birth'), { type: 'date' }))}
+      ${edit ? fld('วันเกิด *', inp(r('birth'), { type: 'date' })) : ''}${fld('จังหวัด', sel(r('prov'), [['', 'ไม่ระบุ'], ...PROVINCES.map(x => [x, x])]))}${fld('ระดับประสบการณ์', sel(r('exp'), objOpts(L.exp), { def: 'Beginner' }))}</div>
       <div style="margin-top:.8rem">${chk(r('travel'), 'เดินทางต่างจังหวัดได้')}</div></div>` +
-    sec('รูปร่าง') + `<div class="form-card"><div class="grid g4">${fld('ส่วนสูง (ซม.)', inp(r('h'), { type: 'number', attr: 'inputmode="numeric"' }))}${fld('น้ำหนัก (กก.)', inp(r('w'), { type: 'number', attr: 'inputmode="decimal" step="0.5"' }))}${fld('รอบอก (ซม.)', inp(r('bust'), { type: 'number' }))}${fld('รอบเอว (ซม.)', inp(r('waist'), { type: 'number' }))}
-      ${fld('รอบสะโพก (ซม.)', inp(r('hip'), { type: 'number' }))}${fld('เบอร์รองเท้า (EU)', inp(r('shoe'), { type: 'number', attr: 'step="0.5"' }))}${fld('ไซซ์เสื้อ', sel(r('size'), [['', 'ไม่ระบุ'], ...SIZES.map(x => [x, x])]))}${fld('รูปร่าง', sel(r('body'), lbl(L.body)))}</div></div>` +
+    sec('ช่องทางติดต่อ', 'เบอร์โทรและอีเมลต้องกรอก ผู้จัดงานใช้ติดต่อเรื่องงาน') + `<div class="form-card"><div class="grid g2">${fld('เบอร์โทร *', inp(r('phone'), { ph: '0812345678', attr: 'inputmode="tel" autocomplete="tel"' }))}${fld('อีเมล *', inp(r('email'), { ph: 'name@gmail.com', attr: 'inputmode="email" autocomplete="email"' }))}</div>
+      <div class="grid g4" style="margin-top:.8rem">${fld('LINE ID', inp(r('line')))}${fld('Instagram', inp(r('ig'), { ph: '@ชื่อ' }))}${fld('Facebook', inp(r('fb')))}${fld('TikTok', inp(r('tt'), { ph: '@ชื่อ' }))}</div></div>` +
+    sec('รูปร่าง') + `<div class="form-card"><div class="grid g4">${fld('ส่วนสูง (ซม.) *', inp(r('h'), { type: 'number', attr: 'inputmode="numeric"' }))}${fld('น้ำหนัก (กก.)', inp(r('w'), { type: 'number', attr: 'inputmode="decimal" step="0.5"' }))}${fld('รอบอก (นิ้ว)', inp(r('bust'), { type: 'number', attr: 'inputmode="decimal" step="0.5"' }))}${fld('รอบเอว (นิ้ว)', inp(r('waist'), { type: 'number', attr: 'inputmode="decimal" step="0.5"' }))}
+      ${fld('รอบสะโพก (นิ้ว)', inp(r('hip'), { type: 'number', attr: 'inputmode="decimal" step="0.5"' }))}${fld('เบอร์รองเท้า (EU)', inp(r('shoe'), { type: 'number', attr: 'step="0.5"' }))}${fld('ไซซ์เสื้อ', sel(r('size'), [['', 'ไม่ระบุ'], ...SIZES.map(x => [x, x])]))}${fld('รูปร่าง', sel(r('body'), lbl(L.body)))}</div></div>` +
     sec('หน้าตาและลักษณะ', 'ภาพวาดตัวแทนของคุณจะเปลี่ยนตามค่าที่เลือก') + `<div class="form-card"><div class="grid g4">${fld('สีผิว', sel(r('skin'), lbl(L.skin)))}${fld('สีผม', sel(r('hairC'), lbl(L.hairC)))}${fld('ความยาวผม', sel(r('hairL'), lbl(L.hairL)))}${fld('ลักษณะผม', sel(r('hairT'), lbl(L.hairT)))}${fld('สีตา', sel(r('eye'), lbl(L.eye)))}</div>
       <div style="margin-top:.8rem;display:flex;gap:1.4rem;flex-wrap:wrap">${chk(r('tattoo'), 'มีรอยสัก')}${chk(r('pierce'), 'เจาะหู/เจาะอื่นๆ')}</div>
       <div style="margin-top:.9rem">${fld('รายละเอียดรูปลักษณ์เพิ่มเติม', inp(r('look'), { ph: 'เช่น สูง 165 ซม. ผมยาวดำ ใส่แว่น' }))}</div></div>` +
     sec('แนะนำตัว') + `<div class="form-card">${ta(r('bio'), { ph: 'เล่าสั้นๆ ว่าถนัดงานแบบไหน (ไม่เกิน 500 ตัวอักษร)', max: 500 })}</div>` +
     sec('ทักษะ', 'เลือกให้ตรงตามจริง ผู้จัดงานจะหาคุณจากทักษะเหล่านี้') + `<div class="form-card">${skillPicker(r('sk'))}
       ${edit ? '' : `<div style="margin-top:1rem">${chk(r('publish'), 'เปิดโปรไฟล์ให้ผู้จัดงานเห็นทันที (ต้องเลือกทักษะอย่างน้อย 1 อย่าง)', true)}</div>`}
-      <div class="btns"><button class="btn primary" data-act="rg_save">${edit ? 'บันทึกโปรไฟล์' : 'สมัครเป็นนักแสดง'}</button></div></div>`;
+      <div class="btns"><button class="btn primary" data-act="rg_save">${edit ? 'บันทึกโปรไฟล์' : 'สมัครเป็นนักแสดง'}</button><span class="hint">ช่องที่มี * ต้องกรอก</span></div></div>` +
+    (edit ? deleteBox(me) : '');
 }
 
+/* กล่องลบโปรไฟล์ถาวร (หน้าแก้โปรไฟล์) */
+function deleteBox(me) {
+  const n = DB.roles.filter(r => r.actor === me.id).length, sure = !!F['del.sure.' + me.id];
+  return sec('ลบโปรไฟล์ถาวร', 'ลบแถวของคุณออกจากฐานข้อมูล พร้อมทักษะ ผลงาน และรูป ย้อนกลับไม่ได้') + `<div class="form-card">` +
+    (n ? alertBox('warn', `ลบไม่ได้ เพราะคุณมีประวัติงาน ${n} บท ระบบต้องเก็บไว้ตรวจสอบการจ่ายเงิน ถ้าไม่รับงานแล้ว ให้เปลี่ยนสถานะเป็นพักงานด้านบน หรือซ่อนโปรไฟล์แทน`)
+       : `<label class="toggle"><input type="checkbox" data-f="del.sure.${me.id}" data-live="1" ${sure ? 'checked' : ''}> ฉันเข้าใจว่าข้อมูลของ ${esc(me.name)} (${fmtId(me.id)}) จะถูกลบถาวร</label>
+      <div class="btns"><button class="btn danger" data-act="actor_del" ${sure ? '' : 'disabled'}>ลบโปรไฟล์นี้</button></div>`) + '</div>';
+}
 function pgProfile() {
   const me = meActor();
   if (S.pfLoaded !== me.id) { F['pf.name'] = me.name; F['pf.bio'] = me.bio; F['pf.sk'] = me.skills.slice(); S.pfLoaded = me.id; S.wkEdit = null; }

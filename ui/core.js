@@ -78,8 +78,34 @@ const isOverdue = p => p.status === 'Pending' && p.due < TODAY();
 
 /* ====================== กฎธุรกิจ (พอร์ตจาก queries.py) ====================== */
 function num(v) { return v === '' || v == null ? null : Number(v); }
+const fmtId = n => '#' + String(n).padStart(3, '0');        // 7 -> #007 (ในฐานข้อมูลยังเป็นเลข 7)
+function cleanPhone(v) {
+  let d = String(v || '').replace(/[\s\-().]/g, '');
+  if (d.startsWith('+66')) d = '0' + d.slice(3);
+  if (!/^0[0-9]{8,9}$/.test(d)) fail('เบอร์โทรไม่ถูกต้อง (ตัวเลข 9-10 หลัก ขึ้นต้นด้วย 0 เช่น 0812345678)');
+  return d;
+}
+function cleanEmail(v) {
+  v = String(v || '').trim().toLowerCase();
+  if (v.length > 120 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) fail('อีเมลไม่ถูกต้อง (ตัวอย่าง name@gmail.com)');
+  return v;
+}
+/* ช่องบังคับ (ตรงกับคอลัมน์ NOT NULL ใน schema.sql) */
+function needFields(p) {
+  if (!(p.name || '').trim()) fail('กรุณากรอกชื่อ-นามสกุล');
+  if (!['Male', 'Female', 'Other'].includes(p.gender)) fail('กรุณาเลือกเพศ');
+  if (!p.birth) fail('กรุณากรอกวันเกิด');
+  if (p.h === '' || p.h == null) fail('กรุณากรอกส่วนสูง');
+  if (!String(p.phone || '').trim()) fail('กรุณากรอกเบอร์โทร');
+  if (!String(p.email || '').trim()) fail('กรุณากรอกอีเมล');
+}
 function cleanProfile(p) {
   const out = {};
+  needFields(p);
+  out.phone = cleanPhone(p.phone); out.email = cleanEmail(p.email);
+  for (const [k, n, th] of [['line', 50, 'LINE ID'], ['ig', 60, 'Instagram'], ['fb', 120, 'Facebook'], ['tt', 60, 'TikTok']]) {
+    const v = String(p[k] || '').trim(); if (v.length > n) fail(`${th} ยาวเกิน ${n} ตัวอักษร`); out[k] = v;
+  }
   if (p.birth) {
     const age = ageOf(p.birth);
     if (age == null || isNaN(age)) fail('วันเกิดไม่ถูกต้อง');
@@ -87,14 +113,14 @@ function cleanProfile(p) {
     if (age > 90) fail('วันเกิดไม่สมเหตุสมผล');
     out.birth = p.birth;
   } else out.birth = null;
-  const rng = [['h', 'ส่วนสูง', 100, 230], ['w', 'น้ำหนัก', 25, 250], ['bust', 'รอบอก', 40, 200], ['waist', 'รอบเอว', 40, 200], ['hip', 'รอบสะโพก', 40, 200], ['shoe', 'เบอร์รองเท้า', 30, 50]];
+  const rng = [['h', 'ส่วนสูง', 100, 230], ['w', 'น้ำหนัก', 25, 250], ['bust', 'รอบอก (นิ้ว)', 15, 80], ['waist', 'รอบเอว (นิ้ว)', 15, 80], ['hip', 'รอบสะโพก (นิ้ว)', 15, 80], ['shoe', 'เบอร์รองเท้า', 30, 50]];
   for (const [k, th, lo, hi] of rng) {
     const v = p[k];
     if (v === '' || v == null) { out[k] = null; continue; }
     const n = Number(v);
     if (isNaN(n)) fail(`${th} ต้องเป็นตัวเลข`);
     if (n < lo || n > hi) fail(`${th} ต้องอยู่ระหว่าง ${lo}-${hi}`);
-    out[k] = (k === 'w' || k === 'shoe') ? n : Math.round(n);
+    out[k] = k === 'h' ? Math.round(n) : n;
   }
   for (const k of ['size', 'body', 'skin', 'hairC', 'hairL', 'hairT', 'eye', 'prov']) out[k] = p[k] || null;
   out.exp = p.exp || 'Beginner';
@@ -104,20 +130,29 @@ function cleanProfile(p) {
 const cleanBio = b => { b = (b || '').trim(); if (b.length > 500) fail('แนะนำตัวยาวเกิน 500 ตัวอักษร'); return b; };
 function syncVis(a) { if (a.pub && !a.skills.length && !a.works.length) a.pub = false; return a.pub; }
 
+function emailFree(email, id) { if (DB.actors.some(a => a.email === email && a.id !== id)) fail('อีเมลนี้มีคนใช้สมัครแล้ว'); }
 function registerActor(f, skillIds, publish) {
   const name = (f.name || '').trim();
-  if (!name) fail('กรุณากรอกชื่อ-นามสกุล');
   const prof = cleanProfile(f), bio = cleanBio(f.bio);
+  emailFree(prof.email, null);
   const ids = [...new Set(skillIds)];
   const a = { id: DB.nid.actor++, name, gender: f.gender || 'Female', status: 'Active', look: (f.look || '').trim(), bio, pub: !!(publish && ids.length), works: [], skills: ids.sort((x, y) => x - y), ...prof };
   DB.actors.push(a); save(); return a.id;
 }
 function updateActor(id, f, skillIds) {
   const a = actorOf(id); if (!a) fail('ไม่พบนักแสดงคนนี้');
-  const name = (f.name || '').trim(); if (!name) fail('ชื่อห้ามว่าง');
+  const name = (f.name || '').trim();
   const prof = cleanProfile(f), bio = cleanBio(f.bio);
+  emailFree(prof.email, id);
   Object.assign(a, prof, { name, gender: f.gender || a.gender, status: f.status || a.status, look: (f.look || '').trim(), bio, skills: [...new Set(skillIds)].sort((x, y) => x - y) });
   const v = syncVis(a); save(); return v;
+}
+/* ลบโปรไฟล์ถาวร : ลบได้เฉพาะคนที่ยังไม่เคยมีบท (ตรวจซ้ำที่ queries.delete_actor) */
+function deleteActor(id) {
+  const a = actorOf(id); if (!a) fail('ไม่พบนักแสดงคนนี้');
+  const n = DB.roles.filter(r => r.actor === id).length;
+  if (n) fail(`ลบไม่ได้ เพราะมีประวัติงาน ${n} บท (ต้องเก็บไว้ตรวจสอบการจ่ายเงิน) ให้เปลี่ยนสถานะเป็นพักงาน หรือกดซ่อนโปรไฟล์แทน`);
+  DB.actors = DB.actors.filter(x => x.id !== id);
 }
 function readiness(a) {
   const r = { hasName: !!(a.name || '').trim(), hasBio: !!a.bio, nSkills: a.skills.length, nWorks: a.works.length, pub: a.pub };

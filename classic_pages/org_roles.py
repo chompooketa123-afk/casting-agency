@@ -15,7 +15,7 @@ from config import EVENT_TYPE_LABEL
 ui.page_header("จัดการบท / ยกเลิกการจ้าง", "ดูทุกบทพร้อมนักแสดงที่ถูกเลือก และยกเลิกการจ้างได้แม้ยืนยันไปแล้ว")
 
 projects = q.list_projects()
-labels = {0: "ทุกโปรเจกต์", **{p["project_id"]: f"#{p['project_id']} {p['project_name']}" for p in projects}}
+labels = {0: "ทุกโปรเจกต์", **{p["project_id"]: f"{ui.fmt_id(p['project_id'])} {p['project_name']}" for p in projects}}
 pid = st.selectbox("กรองตามโปรเจกต์", list(labels), format_func=labels.get)
 
 roles = q.all_roles(pid or None)
@@ -25,7 +25,7 @@ if not roles:
 
 for r in roles:
     with st.container(key=f"card_role_{r['role_id']}"):
-        st.html(ui.role_head(r["role_name"], f"โปรเจกต์ {r['project_name']}  ·  นักแสดง {r['full_name']} (#{r['actor_id']})",
+        st.html(ui.role_head(r["role_name"], f"โปรเจกต์ {r['project_name']}  ·  นักแสดง {r['full_name']} ({ui.fmt_id(r['actor_id'])})",
                              r["agreed_fee"], ui.role_badge(r["role_status"])))
 
         with st.expander("รายละเอียด"):

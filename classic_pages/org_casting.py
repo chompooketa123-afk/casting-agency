@@ -33,7 +33,7 @@ projects = [p for p in q.list_projects() if p["project_status"] in ("Open", "In_
 if not projects:
     st.warning("ยังไม่มีโปรเจกต์ที่เปิดอยู่ ไปสร้างที่หน้า 'โปรเจกต์' ก่อน", icon=":material/warning:")
     st.stop()
-proj_labels = {p["project_id"]: f"#{p['project_id']} {p['project_name']} (ลูกค้า: {p['client_name']})"
+proj_labels = {p["project_id"]: f"{ui.fmt_id(p['project_id'])} {p['project_name']} (ลูกค้า: {p['client_name']})"
                for p in projects}
 project_id = st.selectbox("โปรเจกต์", list(proj_labels), format_func=proj_labels.get)
 
@@ -113,7 +113,7 @@ if match:
     st.divider()
     skills_text = ", ".join(skill_labels[s] for s in match["skills"]) or "ไม่ระบุ"
     slots_text = " | ".join(ui.slot_text(s) for s in match["slots"]) or "ไม่มีนัด"
-    ui.section(f"ผลค้นหาสำหรับบท {match['role_name']}", f"โปรเจกต์ #{match['project_id']}")
+    ui.section(f"ผลค้นหาสำหรับบท {match['role_name']}", f"โปรเจกต์ {ui.fmt_id(match['project_id'])}")
     st.html(f'<div class="note"><b>ทักษะที่ต้องมี</b> {ui.esc(skills_text)}<br>'
             f'<b>ช่วงเวลา</b> {ui.esc(slots_text)}</div>')
 
