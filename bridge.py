@@ -1,5 +1,5 @@
 """
-bridge.py : ตัวกลางระหว่าง "หน้าเว็บ" (ui/app.js) กับ MySQL
+bridge.py : ตัวกลางระหว่าง "หน้าเว็บ" (ui/*.js) กับ MySQL
 
 หน้าเว็บ (JavaScript) ไม่แตะฐานข้อมูลเอง ทุกปุ่มที่ต้องบันทึกจะส่งคำสั่งมาที่นี่
   1) handle(op, args)  รับคำสั่ง (เช่น "createRole") -> เรียกฟังก์ชันใน queries.py
@@ -36,13 +36,9 @@ def snapshot():
     f = lambda x: None if x is None else float(x)     # noqa: E731
     skills = [{"id": r["skill_id"], "name": r["skill_name"], "type": r["skill_type"]}
               for r in Q("SELECT skill_id, skill_name, skill_type FROM SKILL ORDER BY skill_id")]
-    aks, works = {}, {}
+    aks = {}
     for r in Q("SELECT actor_id, skill_id FROM ACTOR_SKILL ORDER BY skill_id"):
         aks.setdefault(r["actor_id"], []).append(r["skill_id"])
-    for r in Q("SELECT * FROM PORTFOLIO ORDER BY work_id"):
-        works.setdefault(r["actor_id"], []).append({
-            "id": r["work_id"], "title": r["title"], "type": r["work_type"], "role": r["role_played"] or "",
-            "year": r["work_year"], "desc": r["description"] or "", "url": r["link_url"] or ""})
     actors = [{
         "id": r["actor_id"], "name": r["full_name"], "gender": r["gender"], "status": r["actor_status"],
         "look": r["appearance_detail"] or "", "bio": r["bio"] or "", "pub": bool(r["is_public"]),
@@ -53,10 +49,10 @@ def snapshot():
         "tattoo": bool(r["has_tattoo"]), "pierce": bool(r["has_piercing"]), "exp": r["experience_level"],
         "prov": r["province"], "travel": bool(r["can_travel"]),
         "phone": r["phone"], "email": r["email"], "line": r["line_id"] or "", "ig": r["instagram"] or "",
-        "fb": r["facebook"] or "", "tt": r["tiktok"] or "",
+        "fb": r["facebook"] or "", "tt": r["tiktok"] or "", "port": r["portfolio_url"] or "",
         "pv": int(r.get("photo_ver") or 0),      # เวอร์ชันรูปโปรไฟล์ (0 = ไม่มีรูป) ตัวรูปโหลดแยกด้วยคำสั่ง getPhotos
-        "skills": aks.get(r["actor_id"], []), "works": works.get(r["actor_id"], []),
-    } for r in Q("SELECT * FROM ACTOR ORDER BY actor_id")]
+        "skills": aks.get(r["actor_id"], []),
+    } for r in Q(f"SELECT {', '.join(q.ACTOR_COLUMNS)} FROM ACTOR ORDER BY actor_id")]   # ทุกคอลัมน์ยกเว้น photo
     projects = [{"id": r["project_id"], "name": r["project_name"], "type": r["project_type"],
                  "status": r["project_status"], "client": r["client_name"]}
                 for r in Q("SELECT * FROM PROJECT ORDER BY project_id")]
@@ -99,12 +95,8 @@ def _profile(f):
         "has_piercing": bool(f.get("pierce")), "experience_level": f.get("exp"), "province": f.get("prov"),
         "can_travel": bool(f.get("travel")),
         "phone": f.get("phone"), "email": f.get("email"), "line_id": f.get("line"), "instagram": f.get("ig"),
-        "facebook": f.get("fb"), "tiktok": f.get("tt"),
+        "facebook": f.get("fb"), "tiktok": f.get("tt"), "portfolio_url": f.get("port"),
     }
-
-
-def _work(w):
-    return (w.get("title"), w.get("type"), w.get("role"), w.get("year"), w.get("desc"), w.get("url"))
 
 
 def _register(a):
@@ -139,9 +131,6 @@ OPS = {
     "setPhoto": lambda a: q.set_actor_photo(a["id"], a.get("photo"), a.get("pv")),
     "clearPhoto": lambda a: q.clear_actor_photo(a["id"]),
     "getPhotos": lambda a: q.get_photos(a.get("ids")),
-    "addWork": lambda a: q.add_work(a["aid"], *_work(a["w"])),
-    "updateWork": lambda a: q.update_work(a["aid"], a["wid"], *_work(a["w"])),
-    "deleteWork": lambda a: q.delete_work(a["aid"], a["wid"]),
     "createProject": lambda a: q.create_project(a["name"], a["type"], a["client"]),
     "setProjectStatus": lambda a: q.update_project_status(a["id"], a["status"]),
     "createRole": _create_role,
@@ -152,9 +141,8 @@ OPS = {
 # ชื่อตารางที่แต่ละคำสั่งแตะ (โชว์ใต้หน้าเว็บให้อาจารย์ดู)
 TOUCH = {
     "registerActor": "ACTOR, ACTOR_SKILL", "updateActor": "ACTOR, ACTOR_SKILL",
-    "deleteActor": "ACTOR_SKILL, PORTFOLIO, ACTOR_PHOTO, ACTOR (DELETE)", "setPublic": "ACTOR",
-    "setPhoto": "ACTOR_PHOTO, ACTOR", "clearPhoto": "ACTOR_PHOTO, ACTOR", "getPhotos": "ACTOR_PHOTO",
-    "addWork": "PORTFOLIO", "updateWork": "PORTFOLIO", "deleteWork": "PORTFOLIO, ACTOR",
+    "deleteActor": "ACTOR_SKILL, ACTOR (DELETE)", "setPublic": "ACTOR",
+    "setPhoto": "ACTOR", "clearPhoto": "ACTOR", "getPhotos": "ACTOR",
     "createProject": "PROJECT", "setProjectStatus": "PROJECT",
     "createRole": "ROLE, ROLE_SKILL, SCHEDULE, PAYMENT_INSTALLMENT", "respondRole": "ROLE, PAYMENT_INSTALLMENT",
     "cancelRole": "ROLE, PAYMENT_INSTALLMENT", "markPaid": "PAYMENT_INSTALLMENT",

@@ -370,11 +370,11 @@ def _():
                                        [{"amount": 1000, "due_date": d(60)}]), "ปิดโปรไฟล์")
 
 
-@test("22) เผยแพร่/ซ่อนโปรไฟล์: ไม่มีทักษะและผลงานเลย = เผยแพร่ไม่ได้, พอใส่แล้วเผยแพร่ได้และคนอื่นเห็นทันที")
+@test("22) เผยแพร่/ซ่อนโปรไฟล์: ไม่มีทักษะและลิงก์พอร์ตเลย = เผยแพร่ไม่ได้, พอใส่แล้วเผยแพร่ได้และคนอื่นเห็นทันที")
 def _():
     a = HIDDEN[1]
     r = q.profile_readiness(a)
-    assert not r["ready"] and r["n_skills"] == 0 and r["n_works"] == 0 and not r["is_public"]
+    assert not r["ready"] and r["n_skills"] == 0 and not r["has_portfolio"] and not r["is_public"]
     expect_error(lambda: q.set_profile_public(a, True), "ยังเผยแพร่ไม่ได้")
     q.update_actor(a, "ธีรพล เพิ่งสมัคร", "Male", "Active", None, [1])       # ใส่แท็ก 1 อย่าง
     assert q.profile_readiness(a)["ready"] and not q.get_actor(a)["is_public"]    # พร้อมแล้ว แต่ยังไม่กดเผยแพร่ = ยังซ่อน
@@ -383,9 +383,9 @@ def _():
     assert a in {r["actor_id"] for r in q.search_actors(skill_ids=[1])}
     q.set_profile_public(a, False)
     assert a not in {r["actor_id"] for r in q.search_actors(skill_ids=[1])}
-    # ใส่แค่ผลงาน (ไม่มีทักษะ) ก็เผยแพร่ได้
+    # ใส่แค่ลิงก์พอร์ต (ไม่มีทักษะ) ก็เผยแพร่ได้
     b = HIDDEN[0]
-    q.add_work(b, "ผลงานแรก", "Film", "นำหญิง", date.today().year)
+    q.set_portfolio_url(b, "https://example.com/portfolio/napat")
     q.set_profile_public(b, True)
     assert b in {r["actor_id"] for r in q.search_actors(text="นภัส")}
 
@@ -406,43 +406,30 @@ def _():
     expect_error(lambda: q.register_actor("ยาว", "Male", "", [], P(), bio="ก" * 501), "500")
 
 
-@test("24) ผลงาน: เพิ่ม/แก้/ลบ ได้เฉพาะของตัวเอง, ตรวจปี-ลิงก์-ความยาว, จำกัดจำนวน, ลบจนหมดแล้วโปรไฟล์ปิดเอง")
+@test("24) ลิงก์พอร์ต (ACTOR.portfolio_url): ตรวจรูปแบบลิงก์, ลบทักษะหมดแต่มีลิงก์ = ยังเผยแพร่, ลบลิงก์ด้วย = ปิดเอง")
 def _():
-    from config import MAX_WORKS
     s1 = q.list_skills()[0]["skill_id"]
-    a = q.register_actor("ทดสอบผลงาน", "Male", "", [s1], P())
-    other = 1
-    y = date.today().year
-    w1 = q.add_work(a, "ผลงานเก่า", "Film", "นำชาย", y - 3, "รายละเอียด", "https://example.com/x")
-    w2 = q.add_work(a, "ผลงานใหม่", "Runway", None, y)
-    ws = q.list_works(a)
-    assert [w["title"] for w in ws] == ["ผลงานใหม่", "ผลงานเก่า"] and ws[1]["link_url"] == "https://example.com/x"
-    assert q.get_actor(a)["n_works"] == 2
-    expect_error(lambda: q.add_work(a, "", "Film", None, y), "ชื่อผลงาน")
-    expect_error(lambda: q.add_work(a, "x", "Hologram", None, y), "ประเภท")
-    expect_error(lambda: q.add_work(a, "x", "Film", None, 1900), "ปี")
-    expect_error(lambda: q.add_work(a, "x", "Film", None, y + 5), "ปี")
-    expect_error(lambda: q.add_work(a, "x", "Film", None, "abc"), "ตัวเลข")
-    expect_error(lambda: q.add_work(a, "x", "Film", None, y, None, "javascript:alert(1)"), "ลิงก์")
-    expect_error(lambda: q.add_work(a, "x" * 151, "Film", None, y), "150")
-    # แก้/ลบผลงานของคนอื่นไม่ได้
-    expect_error(lambda: q.update_work(other, w1, "แอบแก้", "Film", None, y), "ไม่พบผลงาน")
-    expect_error(lambda: q.delete_work(other, w1), "ไม่พบผลงาน")
-    q.update_work(a, w1, "ผลงานเก่า (แก้)", "Series", "ตัวร้าย", y - 2)
-    assert {w["title"] for w in q.list_works(a)} == {"ผลงานใหม่", "ผลงานเก่า (แก้)"}
-    q.update_work(a, w1, "ผลงานเก่า (แก้)", "Series", "ตัวร้าย", y - 2)               # ค่าเดิมเป๊ะ ต้องไม่ error
-    # ลบทักษะหมด แต่ยังมีผลงาน -> ยังเผยแพร่อยู่ ; ลบผลงานหมดด้วย -> ปิดเอง
-    assert q.update_actor(a, "ทดสอบผลงาน", "Male", "Active", "", []) is True
-    assert q.delete_work(a, w1) is True
-    assert q.delete_work(a, w2) is False and not q.get_actor(a)["is_public"]
-    # จำกัดจำนวน
-    for i in range(MAX_WORKS):
-        q.add_work(a, f"งาน {i}", "Other", None, y)
-    expect_error(lambda: q.add_work(a, "เกิน", "Other", None, y), str(MAX_WORKS))
-    # ลบนักแสดงแล้วผลงานหายตาม (ON DELETE CASCADE)
-    from db import execute
-    execute("DELETE FROM ACTOR WHERE actor_id=%s", (a,))
-    assert q.query("SELECT COUNT(*) n FROM PORTFOLIO WHERE actor_id=%s", (a,))[0]["n"] == 0
+    a = q.register_actor("ทดสอบพอร์ต", "Male", "", [s1], P(portfolio_url="https://example.com/me"))
+    assert q.get_actor(a)["portfolio_url"] == "https://example.com/me"
+    expect_error(lambda: q.register_actor("ลิงก์ผิด", "Male", "", [s1], P(portfolio_url="javascript:alert(1)")), "พอร์ต")
+    expect_error(lambda: q.set_portfolio_url(a, "ftp://example.com"), "พอร์ต")
+    expect_error(lambda: q.set_portfolio_url(a, "https://" + "x" * 300), "300")
+    expect_error(lambda: q.set_portfolio_url(999999, "https://example.com"), "ไม่พบ")
+    # ลบทักษะหมด แต่ยังมีลิงก์พอร์ต -> ยังเผยแพร่อยู่ ; ลบลิงก์ด้วย -> ปิดเอง
+    assert q.update_actor(a, "ทดสอบพอร์ต", "Male", "Active", "", []) is True
+    assert q.set_portfolio_url(a, "") is False and not q.get_actor(a)["is_public"]
+    assert q.get_actor(a)["portfolio_url"] is None
+    # สมัครใหม่โดยมีแค่ลิงก์พอร์ต (ไม่มีทักษะ) + ติ๊กเผยแพร่ = เห็นทันที
+    b = q.register_actor("มีแค่พอร์ต", "Female", "", [], P(portfolio_url="https://example.com/b"))
+    assert q.get_actor(b)["is_public"]
+
+
+@test("24.1) ฐานข้อมูลมี 8 ตารางตาม ER และการอ่านรายชื่อนักแสดงไม่ดึงรูปมาด้วย")
+def _():
+    names = {r["t"].upper() for r in q.query(
+        "SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()")}
+    assert names == {"PROJECT", "ACTOR", "SKILL", "ACTOR_SKILL", "ROLE", "ROLE_SKILL", "SCHEDULE", "PAYMENT_INSTALLMENT"}, names
+    assert "photo" not in q.list_actors()[0] and "photo" not in q.get_actor(1)
 
 
 @test("25) ช่องบังคับ: ไม่ใส่วันเกิด/ส่วนสูง/เบอร์/อีเมล/เพศ = ปฏิเสธ, เบอร์-อีเมลผิดรูปแบบ = ปฏิเสธ, อีเมลซ้ำ = ปฏิเสธ")
@@ -459,15 +446,13 @@ def _():
     expect_error(lambda: q.register_actor("อีเมลซ้ำ", "Male", "", [], P(email="dup@example.com")), "อีเมลนี้")
 
 
-@test("26) ลบโปรไฟล์ถาวร: คนที่ยังไม่มีบท = แถวหายจาก ACTOR/ACTOR_SKILL/PORTFOLIO, คนที่มีบทแล้ว = ลบไม่ได้")
+@test("26) ลบโปรไฟล์ถาวร: คนที่ยังไม่มีบท = แถวหายจาก ACTOR/ACTOR_SKILL, คนที่มีบทแล้ว = ลบไม่ได้")
 def _():
     s1 = q.list_skills()[0]["skill_id"]
     aid = q.register_actor("จะลบ", "Female", "", [s1], P())
-    q.add_work(aid, "ผลงานทดสอบ", "Film", "", 2024)
     q.delete_actor(aid)
     assert not query("SELECT 1 FROM ACTOR WHERE actor_id=%s", (aid,))
     assert not query("SELECT 1 FROM ACTOR_SKILL WHERE actor_id=%s", (aid,))
-    assert not query("SELECT 1 FROM PORTFOLIO WHERE actor_id=%s", (aid,))
     expect_error(lambda: q.delete_actor(1), "ประวัติงาน")      # สมหญิงมีบทอยู่แล้ว
     assert query("SELECT 1 FROM ACTOR WHERE actor_id=1")
 

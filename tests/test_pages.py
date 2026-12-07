@@ -235,31 +235,27 @@ def _():
     assert in_catalog("สมหญิง")
 
 
-@test("หน้าโปรไฟล์ของฉัน: ซ่อนอยู่ปุ่มเผยแพร่กดไม่ได้ -> เพิ่มผลงานแล้วเผยแพร่ได้ -> คนอื่นเห็น -> ลบผลงาน (ไม่มีทักษะ) โปรไฟล์ปิดเอง")
+@test("หน้าโปรไฟล์ของฉัน: ซ่อนอยู่ปุ่มเผยแพร่กดไม่ได้ -> ใส่ลิงก์พอร์ตแล้วเผยแพร่ได้ -> คนอื่นเห็น -> ลบลิงก์ (ไม่มีทักษะ) โปรไฟล์ปิดเอง")
 def _():
     aid = 37
     at = as_actor(page("actor_profile.py"), aid)
     no_exception(at)
     assert btn(at, "เผยแพร่โปรไฟล์").disabled                       # ยังไม่ได้ใส่อะไร = กดเผยแพร่ไม่ได้
-    # เพิ่มผลงาน 1 ชิ้นผ่านฟอร์มจริง
-    at.text_input(key="addw37_0_t").set_value("ภาพยนตร์ 'ทดสอบ'")
-    at.selectbox(key="addw37_0_ty").set_value("Film")
-    at.text_input(key="addw37_0_r").set_value("นำหญิง").run()
-    btn(at, "เพิ่มผลงาน").click().run()
+    at.text_input(key=f"port_{aid}").set_value("https://example.com/portfolio/napat").run()
+    btn(at, "บันทึกลิงก์พอร์ต").click().run()
     no_exception(at)
-    assert query("SELECT COUNT(*) n FROM PORTFOLIO WHERE actor_id=%s", (aid,))[0]["n"] == 1
-    assert not btn(at, "เผยแพร่โปรไฟล์").disabled                    # มีผลงานแล้ว -> เผยแพร่ได้
+    assert query("SELECT portfolio_url FROM ACTOR WHERE actor_id=%s", (aid,))[0]["portfolio_url"] == "https://example.com/portfolio/napat"
+    assert not btn(at, "เผยแพร่โปรไฟล์").disabled                    # มีลิงก์แล้ว -> เผยแพร่ได้
     assert query("SELECT is_public FROM ACTOR WHERE actor_id=%s", (aid,))[0]["is_public"] == 0
     btn(at, "เผยแพร่โปรไฟล์").click().run()
     no_exception(at)
     assert query("SELECT is_public FROM ACTOR WHERE actor_id=%s", (aid,))[0]["is_public"] == 1
     assert in_catalog("นภัส")                       # คนอื่นเห็นแล้ว
-    # ลบผลงาน (ไม่มีทักษะ) -> เหลือไม่มีอะไรเลย -> ระบบปิดโปรไฟล์เอง
-    wid = query("SELECT work_id FROM PORTFOLIO WHERE actor_id=%s", (aid,))[0]["work_id"]
-    btn(at, "ลบผลงานนี้").click().run()
+    # ลบลิงก์ (ไม่มีทักษะ) -> เหลือไม่มีอะไรเลย -> ระบบปิดโปรไฟล์เอง
+    at.text_input(key=f"port_{aid}").set_value("").run()
+    btn(at, "บันทึกลิงก์พอร์ต").click().run()
     no_exception(at)
-    assert query("SELECT COUNT(*) n FROM PORTFOLIO WHERE work_id=%s", (wid,))[0]["n"] == 0
-    assert query("SELECT is_public FROM ACTOR WHERE actor_id=%s", (aid,))[0]["is_public"] == 0
+    assert query("SELECT portfolio_url, is_public FROM ACTOR WHERE actor_id=%s", (aid,))[0] == {"portfolio_url": None, "is_public": 0}
     assert not in_catalog("นภัส")
 
 
@@ -280,15 +276,13 @@ def _():
     assert in_catalog("มาลี")
 
 
-@test("ข้อความจากผู้ใช้ในผลงานถูก escape (กัน HTML/JS แทรก) และลิงก์ที่ไม่ใช่ http(s) ไม่ถูกทำเป็นลิงก์")
+@test("ลิงก์พอร์ตถูก escape (กัน HTML/JS แทรก) และลิงก์ที่ไม่ใช่ http(s) ไม่ถูกทำเป็นลิงก์")
 def _():
     sys.path.insert(0, str(ROOT))
     import ui
-    h = ui.work_html({"work_id": 1, "title": "<script>alert(1)</script>", "work_type": "Film", "role_played": "<b>x</b>",
-                      "work_year": 2025, "description": "<img src=x onerror=alert(1)>", "link_url": "javascript:alert(1)"})
-    assert "<script>" not in h and "<img" not in h and "<b>x" not in h and "javascript:" not in h and "<a " not in h
-    ok = ui.work_html({"work_id": 2, "title": "ปกติ", "work_type": "Film", "role_played": None, "work_year": 2025,
-                       "description": None, "link_url": 'https://example.com/a?x="1"'})
+    h = ui.portfolio_html({"portfolio_url": "javascript:alert(1)"})
+    assert "javascript:" not in h and "<a " not in h
+    ok = ui.portfolio_html({"portfolio_url": 'https://example.com/a?x="1"'})
     assert 'href="https://example.com/a?x=&quot;1&quot;"' in ok and 'rel="noopener noreferrer"' in ok
 
 

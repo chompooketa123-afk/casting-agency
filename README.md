@@ -1,7 +1,7 @@
 # ระบบเอเจนซี่นักแสดงและโมเดลลิ่ง (Casting Agency)
 
 เว็บแอปเขียนด้วย **Python + Streamlit** เชื่อมกับ **MySQL** ตาม ER Diagram ของกลุ่ม
-(PROJECT, ACTOR, SKILL, ACTOR_SKILL, ROLE, ROLE_SKILL, SCHEDULE, PAYMENT_INSTALLMENT และตารางใหม่ PORTFOLIO และ ACTOR_PHOTO = 10 ตาราง ดูหัวข้อ 13)
+(PROJECT, ACTOR, SKILL, ACTOR_SKILL, ROLE, ROLE_SKILL, SCHEDULE, PAYMENT_INSTALLMENT = 8 ตารางตรงกับ ER ทุกตัว ดูหัวข้อ 12.4)
 
 ไฟล์นี้อ่านจบแล้วควรตอบได้ว่า: ทำไมเลือกวิธีนี้ / ต่อ database ยังไง / ปุ่มไหนดึงตารางไหน / เงื่อนไขตรงกับ ER ตรงไหน
 
@@ -75,7 +75,7 @@ casting-app/
 ├─ queries.py         SQL และกฎธุรกิจทั้งหมดอยู่ที่ไฟล์นี้ไฟล์เดียว
 ├─ setup_db.py        สร้างฐานข้อมูลด้วยคำสั่งเดียว
 ├─ sql/
-│   ├─ schema.sql     สร้าง 9 ตารางตาม ER (PK, FK, CHECK)
+│   ├─ schema.sql     สร้าง 8 ตารางตาม ER (PK, FK, CHECK)
 │   └─ seed.sql       ข้อมูลตัวอย่างสำหรับ demo
 ├─ app_classic.py + classic_pages/ + ui.py + art.py + theme.css + static/   เวอร์ชัน Streamlit ล้วนแบบเดิม (สำรอง รันด้วย streamlit run app_classic.py)
 └─ tests/
@@ -110,14 +110,14 @@ casting-app/
 
 **ฝั่งนักแสดง** (เลือกว่าเป็นใครที่ dropdown ด้านบนของหน้า เพราะ ER ไม่มีตารางผู้ใช้/รหัสผ่านจึงไม่ทำ login)
 
-- หน้า **แคตตาล็อกนักแสดง** → `search_actors` → SELECT ACTOR (กรองรูปลักษณ์/ทักษะใน SQL ชุดเดียว และเอาเฉพาะ `is_public = 1`) และปุ่ม **ดูโปรไฟล์** → `get_actor` + `get_actor_skills` + `list_works` → SELECT ACTOR, ACTOR_SKILL JOIN SKILL, PORTFOLIO
-- ปุ่ม **สมัครเป็นนักแสดง** → `register_actor` → INSERT ACTOR (รวมคอลัมน์รูปลักษณ์ทั้งหมด) แล้ว INSERT ACTOR_SKILL หลายแถว (transaction เดียว) ตั้ง `is_public = 1` ให้เฉพาะเมื่อติ๊กเผยแพร่และมีทักษะอย่างน้อย 1 อย่าง
-- ปุ่ม **บันทึกโปรไฟล์** → `update_actor` → UPDATE ACTOR, DELETE ทักษะเก่าใน ACTOR_SKILL, INSERT ทักษะใหม่ (ถ้าลบทักษะหมดและไม่มีผลงาน ระบบปิดโปรไฟล์ให้เอง)
-- ปุ่ม **ลบโปรไฟล์นี้** (ท้ายหน้าแก้โปรไฟล์) → `delete_actor` → DELETE ACTOR_SKILL, PORTFOLIO, ACTOR_PHOTO แล้ว DELETE ACTOR (transaction เดียว) ลบได้เฉพาะคนที่ยังไม่เคยมีบทใน ROLE
-- หน้า **โปรไฟล์และผลงานของฉัน** (`actor_profile.py`)
-  - ปุ่ม **เผยแพร่โปรไฟล์ / ซ่อนโปรไฟล์** → `set_profile_public` → UPDATE ACTOR.is_public (เผยแพร่ได้เมื่อมีทักษะหรือผลงานอย่างน้อย 1 อย่าง ถ้าไม่ได้ใส่อะไรเลย กดไม่ได้)
+- หน้า **แคตตาล็อกนักแสดง** → `search_actors` → SELECT ACTOR (กรองรูปลักษณ์/ทักษะใน SQL ชุดเดียว และเอาเฉพาะ `is_public = 1`) และปุ่ม **ดูโปรไฟล์** → `get_actor` + `get_actor_skills` → SELECT ACTOR, ACTOR_SKILL JOIN SKILL
+- ปุ่ม **สมัครเป็นนักแสดง** → `register_actor` → INSERT ACTOR (รวมคอลัมน์รูปลักษณ์ทั้งหมด) แล้ว INSERT ACTOR_SKILL หลายแถว (transaction เดียว) ตั้ง `is_public = 1` ให้เฉพาะเมื่อติ๊กเผยแพร่และมีทักษะอย่างน้อย 1 อย่างหรือมีลิงก์พอร์ต
+- ปุ่ม **บันทึกโปรไฟล์** → `update_actor` → UPDATE ACTOR, DELETE ทักษะเก่าใน ACTOR_SKILL, INSERT ทักษะใหม่ (ถ้าลบทักษะหมดและไม่มีลิงก์พอร์ต ระบบปิดโปรไฟล์ให้เอง)
+- ปุ่ม **ลบโปรไฟล์นี้** (ท้ายหน้าแก้โปรไฟล์) → `delete_actor` → DELETE ACTOR_SKILL แล้ว DELETE ACTOR (transaction เดียว) ลบได้เฉพาะคนที่ยังไม่เคยมีบทใน ROLE
+- หน้า **โปรไฟล์และพอร์ตของฉัน** (`actor_profile.py`)
+  - ปุ่ม **เผยแพร่โปรไฟล์ / ซ่อนโปรไฟล์** → `set_profile_public` → UPDATE ACTOR.is_public (เผยแพร่ได้เมื่อมีทักษะอย่างน้อย 1 อย่างหรือมีลิงก์พอร์ต ถ้าไม่ได้ใส่อะไรเลย กดไม่ได้)
   - ปุ่ม **บันทึกชื่อและแท็ก** → `update_actor` (ชื่อ, แนะนำตัว, ทักษะ)
-  - ปุ่ม **เพิ่มผลงาน / บันทึกการแก้ไข / ลบผลงานนี้** → `add_work` / `update_work` / `delete_work` → INSERT / UPDATE / DELETE PORTFOLIO (แก้และลบได้เฉพาะผลงานของตัวเอง)
+  - ปุ่ม **บันทึกลิงก์พอร์ต** → `set_portfolio_url` → UPDATE ACTOR.portfolio_url (เว้นว่าง = ลบลิงก์)
 - หน้า **งานของฉัน** → `roles_of_actor` → SELECT ROLE JOIN PROJECT (รายละเอียดข้างในดึงจาก ROLE_SKILL, SCHEDULE, PAYMENT_INSTALLMENT)
 - ปุ่ม **ยอมรับงาน / ปฏิเสธงาน** → `respond_to_role` → UPDATE ROLE.role_status (ต้องเป็นบทของตัวเองและสถานะยัง Selected) ถ้าปฏิเสธจะ UPDATE งวดที่ค้างเป็น Cancelled ด้วย
 - หน้า **ตารางนัดของฉัน** → `schedule_of_actor` → SELECT SCHEDULE JOIN ROLE JOIN PROJECT
@@ -225,7 +225,7 @@ Selected หรือ Confirmed --(ผู้จัดงานยกเลิก
 ## 10. รันเทสอัตโนมัติ
 
 ```
-python tests/test_logic.py    # กฎธุรกิจกับ DB จริง 24 ข้อ (คิวชน, ทักษะ, จ่ายซ้ำ, rollback, แย่งกันจอง, โปรไฟล์ซ่อน/เผยแพร่, ผลงาน ฯลฯ)
+python tests/test_logic.py    # กฎธุรกิจกับ DB จริง 27 ข้อ (คิวชน, ทักษะ, จ่ายซ้ำ, rollback, แย่งกันจอง, โปรไฟล์ซ่อน/เผยแพร่, ลิงก์พอร์ต, 8 ตาราง ฯลฯ)
 python tests/test_pages.py    # เปิดหน้าเว็บ กดปุ่มจริง 15 ข้อ
 ```
 
@@ -264,7 +264,17 @@ python tests/test_pages.py    # เปิดหน้าเว็บ กดป�
 
 ---
 
-## 12.5 รอบล่าสุด (ต้องแก้ ER / สไลด์ให้ตรง)
+## 12.4 รอบล่าสุด: เหลือ 8 ตารางตรงกับ ER
+
+- **ตัด entity ที่ไม่อยู่ใน ER ออก 2 ตัว** คือ PORTFOLIO และ ACTOR_PHOTO ฐานข้อมูลเหลือ 8 ตาราง ชื่อตาราง attribute PK FK ตรงกับ "ตารางที่แปลงจาก ER" ทุกตัว
+- **รูปโปรไฟล์** ย้ายมาเป็นคอลัมน์ `ACTOR.photo` (MEDIUMTEXT ว่างได้) เพราะ 1 คนมีรูปได้ไม่เกิน 1 รูป (1 ต่อ 0..1) รวมเข้า ACTOR ได้โดยไม่ผิด normal form ส่วน `photo_ver` ยังใช้บอกว่ารูปเปลี่ยนหรือยัง การอ่านรายชื่อนักแสดงเลือกคอลัมน์ทุกตัวยกเว้น `photo` (`queries.ACTOR_COLUMNS`) รูปจึงยังโหลดแยกทีหลังเหมือนเดิม
+- **ผลงาน** เปลี่ยนเป็นคอลัมน์ `ACTOR.portfolio_url` (VARCHAR(300) ว่างได้ CHECK ขึ้นต้น http/https) ลิงก์เดียวต่อคนไปยังพอร์ตข้างนอก ค่าเดียวต่อคนจึงไม่ผิด 1NF รายการผลงานแยกชิ้นเลิกใช้
+- **กฎเผยแพร่โปรไฟล์** เปลี่ยนเป็น: มีชื่อ และมีทักษะอย่างน้อย 1 อย่าง **หรือ** มีลิงก์พอร์ต
+- ฐานข้อมูลในเครื่อง: รัน `python3 setup_db.py` (ได้ 8 ตารางพร้อมข้อมูลตัวอย่างใหม่)
+- ฐานข้อมูลบนคลาวด์ที่มีข้อมูลอยู่แล้ว: push ขึ้น main แล้วเปิดเว็บ 1 ครั้ง (`db.ensure_schema()` เพิ่มคอลัมน์และคัดลอกรูปให้) จากนั้นรัน `sql/migrate_8_tables.sql` ใน TiDB SQL Editor เพื่อลบ 2 ตารางเก่า
+- หัวข้อ 13 ด้านล่างเป็นประวัติรอบก่อน ส่วนที่พูดถึง PORTFOLIO และ ACTOR_PHOTO เลิกใช้แล้ว
+
+## 12.5 รอบก่อน (ต้องแก้ ER / สไลด์ให้ตรง)
 
 - **ช่องทางติดต่อใน ACTOR:** `phone` (NOT NULL, CHECK ตัวเลข 9-10 หลักขึ้นต้น 0), `email` (NOT NULL, UNIQUE, CHECK รูปแบบ x@y.z), `line_id`, `instagram`, `facebook`, `tiktok` (ไม่บังคับ)
 - **ช่องบังคับ:** ชื่อ เพศ วันเกิด ส่วนสูง เบอร์โทร อีเมล (`birth_date`, `height_cm` เปลี่ยนเป็น NOT NULL) ตรวจทั้งใน schema และใน `clean_profile` ส่วนสัดส่วนอื่นไม่บังคับ

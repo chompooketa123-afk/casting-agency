@@ -52,7 +52,7 @@ pages = {
     ],
     "ฝั่งนักแสดง": [
         st.Page("classic_pages/actor_register.py", title="สมัคร / แก้โปรไฟล์", icon=":material/person_add:"),
-        st.Page("classic_pages/actor_profile.py", title="โปรไฟล์และผลงานของฉัน", icon=":material/badge:"),
+        st.Page("classic_pages/actor_profile.py", title="โปรไฟล์และพอร์ตของฉัน", icon=":material/badge:"),
         st.Page("classic_pages/actor_jobs.py", title="งานของฉัน (ยอมรับ/ปฏิเสธ)", icon=":material/theater_comedy:"),
         st.Page("classic_pages/actor_schedule.py", title="ตารางนัดของฉัน", icon=":material/calendar_month:"),
         st.Page("classic_pages/actor_payments.py", title="การจ่ายเงินของฉัน", icon=":material/payments:"),

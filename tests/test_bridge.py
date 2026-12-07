@@ -34,8 +34,11 @@ check("ผู้สมัครอายุต่ำกว่า 18 ถูกป
 r = bridge.handle("registerActor", {"f": {"name": "ทดสอบ", "gender": "Female", "birth": "2000-01-01", "h": "170", "phone": "0811111112", "email": "bridge@example.com"}, "skills": [1], "publish": True})
 aid = r["result"]
 check("สมัครนักแสดง + เปิดโปรไฟล์ได้เมื่อมีทักษะ", r["ok"] and next(a for a in bridge.snapshot()["actors"] if a["id"] == aid)["pub"])
-r = bridge.handle("deleteWork", {"aid": aid, "wid": 99999})
-check("ลบผลงานที่ไม่ใช่ของตัวเองไม่ได้", not r["ok"])
+f = {"name": "ทดสอบ", "gender": "Female", "birth": "2000-01-01", "h": "170", "phone": "0811111112", "email": "bridge@example.com"}
+bad = bridge.handle("updateActor", {"id": aid, "f": {**f, "port": "javascript:alert(1)"}, "skills": [1]})
+good = bridge.handle("updateActor", {"id": aid, "f": {**f, "port": "https://example.com/me"}, "skills": [1]})
+check("ลิงก์พอร์ตผิดรูปแบบถูกปฏิเสธ ส่วนลิงก์ถูกบันทึกลง ACTOR.portfolio_url",
+      (not bad["ok"]) and good["ok"] and next(a for a in bridge.snapshot()["actors"] if a["id"] == aid)["port"] == "https://example.com/me")
 
 slots = [{"type": "Shoot", "date": "2030-01-05", "start": "09:00", "end": "17:00"}]
 inst = [{"due": "2030-01-10", "amount": 1000}]
@@ -63,6 +66,8 @@ r = bridge.handle("setPhoto", {"id": aid, "photo": PNG, "pv": 1234567890123})
 check("อัปโหลดรูปได้", r["ok"])
 check("snapshot บอกเวอร์ชันรูป (pv) ของนักแสดง", next(a for a in bridge.snapshot()["actors"] if a["id"] == aid)["pv"] == 1234567890123)
 got = bridge.handle("getPhotos", {"ids": [aid]})
+check("snapshot ไม่ส่งตัวรูปมาด้วย (มีแค่เลขเวอร์ชัน) แต่มีลิงก์พอร์ต",
+      all("photo" not in a and "port" in a for a in bridge.snapshot()["actors"]))
 check("getPhotos คืนรูปที่เก็บไว้", got["ok"] and got["result"][str(aid)]["url"] == PNG)
 check("ไฟล์ที่ไม่ใช่รูปจริงถูกปฏิเสธ", not bridge.handle("setPhoto", {"id": aid, "photo": "data:image/png;base64," + base64.b64encode(b"not an image").decode()})["ok"])
 check("ข้อมูลที่ไม่ใช่ data URL ถูกปฏิเสธ", not bridge.handle("setPhoto", {"id": aid, "photo": "http://evil.example/a.png"})["ok"])
@@ -72,6 +77,6 @@ check("ไม่ยัดรูปทั้งก้อนลง SQL log", all(l
 check("ensure_schema รันซ้ำได้และข้อมูลรูปไม่หาย", db.ensure_schema() is None and db.ensure_schema() is None
       and bridge.handle("getPhotos", {"ids": [aid]})["result"][str(aid)]["url"] == PNG)
 
-TOTAL = 14 + 9
+TOTAL = 15 + 9
 print(f"\nผ่าน {ok} / {TOTAL} ข้อ")
 sys.exit(0 if ok == TOTAL else 1)

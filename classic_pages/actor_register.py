@@ -64,6 +64,8 @@ def profile_form(key, base=None, with_status=False):
     out["instagram"] = c2.text_input("Instagram", value=b.get("instagram") or "", placeholder="@ชื่อ", key=f"{key}_ig")
     out["facebook"] = c3.text_input("Facebook", value=b.get("facebook") or "", key=f"{key}_fb")
     out["tiktok"] = c4.text_input("TikTok", value=b.get("tiktok") or "", placeholder="@ชื่อ", key=f"{key}_tt")
+    out["portfolio_url"] = st.text_input("ลิงก์พอร์ตโฟลิโอ (ไม่บังคับ ขึ้นต้น https://)", value=b.get("portfolio_url") or "",
+                                         max_chars=300, placeholder="https://drive.google.com/...", key=f"{key}_port")
 
     ui.section("รูปร่างและสัดส่วน", "ใช้ตามจริง ผู้จัดงานใช้คัดชุดและคัดคนให้ตรงบท", no=2)
     c1, c2, c3, c4 = st.columns(4)

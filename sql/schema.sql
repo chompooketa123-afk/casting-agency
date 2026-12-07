@@ -1,5 +1,5 @@
 -- =====================================================================
--- schema.sql : สร้างฐานข้อมูล Casting Agency ตาม ER Diagram (9 ตาราง)
+-- schema.sql : สร้างฐานข้อมูล Casting Agency ตาม ER Diagram (8 ตาราง: 6 entity + 2 ตารางกลาง M:N)
 -- รันไฟล์นี้ = ลบฐานข้อมูลเก่าทิ้งแล้วสร้างใหม่ทั้งหมด (ใช้ตอนเริ่มต้น/รีเซ็ต)
 -- ชื่อตารางและชื่อคอลัมน์ตรงกับ "ตารางที่แปลงจาก ER Diagram" ในสไลด์ทุกตัว
 -- =====================================================================
@@ -59,16 +59,21 @@ CREATE TABLE ACTOR (
     province           VARCHAR(40)   NULL,
     can_travel         BOOLEAN       NOT NULL DEFAULT FALSE,
     -- โปรไฟล์สาธารณะ : คนอื่น (ผู้จัดงาน) จะเห็นนักแสดงก็ต่อเมื่อ is_public = 1
-    --   ตั้งเป็น 1 ได้เมื่อนักแสดงใส่ข้อมูลแล้ว (มีแท็กทักษะหรือผลงานอย่างน้อย 1 อย่าง) ตรวจใน queries.py
-    --   ถ้าลบทักษะ/ผลงานจนหมด ระบบจะตั้งกลับเป็น 0 เอง
+    --   ตั้งเป็น 1 ได้เมื่อนักแสดงใส่ข้อมูลแล้ว (มีแท็กทักษะอย่างน้อย 1 อย่าง หรือใส่ลิงก์พอร์ต) ตรวจใน queries.py
+    --   ถ้าลบทักษะจนหมดและไม่มีลิงก์พอร์ต ระบบจะตั้งกลับเป็น 0 เอง
     bio                VARCHAR(500)  NULL,
     is_public          BOOLEAN       NOT NULL DEFAULT FALSE,
-    -- รูปโปรไฟล์: ตัวรูปอยู่ในตาราง ACTOR_PHOTO (แยกไว้ไม่ให้การอ่านตาราง ACTOR ช้า)
+    -- พอร์ตโฟลิโอ: ลิงก์เดียวไปยังผลงานที่อยู่ข้างนอก (Google Drive, IG ฯลฯ) ค่าเดียวต่อคนจึงไม่ผิด 1NF
+    portfolio_url      VARCHAR(300)  NULL,
+    -- รูปโปรไฟล์: 1 คนมีได้ไม่เกิน 1 รูป จึงเก็บเป็นคอลัมน์ใน ACTOR ได้เลย (ข้อความ data URL ของ JPEG ที่ย่อแล้ว)
+    --   ตอนอ่านรายชื่อนักแสดง โค้ดเลือกคอลัมน์โดยไม่เอา photo มาด้วย รูปโหลดแยกทีหลัง หน้าเว็บจึงไม่ช้า
     --   photo_ver = เลขเวอร์ชันของรูป (0 = ไม่มีรูป) เปลี่ยนทุกครั้งที่เปลี่ยนรูป เบราว์เซอร์ใช้เช็กว่าต้องโหลดรูปใหม่ไหม
+    photo              MEDIUMTEXT    NULL,
     photo_ver          BIGINT        NOT NULL DEFAULT 0,
     CONSTRAINT uq_actor_email  UNIQUE (email),                              -- อีเมลซ้ำกันไม่ได้ (กันสมัครซ้ำ)
     CONSTRAINT ck_actor_phone  CHECK (phone REGEXP '^0[0-9]{8,9}$'),        -- เบอร์ไทย 9-10 หลัก ขึ้นต้นด้วย 0
     CONSTRAINT ck_actor_email  CHECK (email LIKE '%_@_%._%'),               -- ต้องมีรูปแบบ x@y.z
+    CONSTRAINT ck_actor_port   CHECK (portfolio_url REGEXP '^https?://'),   -- ลิงก์พอร์ตต้องขึ้นต้น http:// หรือ https://
     CONSTRAINT ck_actor_gender CHECK (gender IN ('Male','Female','Other')),
     CONSTRAINT ck_actor_status CHECK (actor_status IN ('Active','Inactive')),
     CONSTRAINT ck_actor_height CHECK (height_cm BETWEEN 100 AND 230),
@@ -85,16 +90,6 @@ CREATE TABLE ACTOR (
     CONSTRAINT ck_actor_htex   CHECK (hair_texture IN ('Straight','Wavy','Curly')),
     CONSTRAINT ck_actor_eye    CHECK (eye_color IN ('Black','Dark_Brown','Brown','Hazel','Green','Blue','Gray')),
     CONSTRAINT ck_actor_exp    CHECK (experience_level IN ('Beginner','Intermediate','Professional'))
-) ENGINE=InnoDB;
-
--- 2.1) ACTOR_PHOTO (รูปโปรไฟล์ 1 รูปต่อนักแสดง 1 คน : ACTOR 1 --- 0..1 ACTOR_PHOTO) ----
---   เก็บเป็น data URL (ข้อความ base64) ของรูป JPEG ที่ย่อแล้ว ไม่กี่สิบ KB
---   ไม่เก็บเป็นไฟล์ในเครื่อง เพราะที่เก็บไฟล์บน Streamlit Cloud ไม่ถาวร (รีสตาร์ตแล้วหาย)
-CREATE TABLE ACTOR_PHOTO (
-    actor_id    INT PRIMARY KEY,
-    photo       MEDIUMTEXT NOT NULL,
-    updated_at  TIMESTAMP  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_photo_actor FOREIGN KEY (actor_id) REFERENCES ACTOR(actor_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- 3) SKILL -------------------------------------------------------------
@@ -164,23 +159,4 @@ CREATE TABLE PAYMENT_INSTALLMENT (
     CONSTRAINT ck_pay_amount CHECK (amount > 0),
     CONSTRAINT ck_pay_status CHECK (payment_status IN ('Pending','Paid','Cancelled')),
     CONSTRAINT fk_pay_role FOREIGN KEY (role_id) REFERENCES `ROLE`(role_id)
-) ENGINE=InnoDB;
-
--- 9) PORTFOLIO (ผลงานของนักแสดง)   HAS_WORK : ACTOR (1,1) --- PORTFOLIO (0,N) ------
---   นักแสดงเพิ่ม/ลบเองได้ ลบนักแสดงแล้วผลงานหายตาม (ON DELETE CASCADE)
---   ใช้ตาราง (ไม่ใช่เก็บเป็นข้อความก้อนเดียวใน ACTOR) เพราะนักแสดง 1 คนมีผลงานได้หลายชิ้น (1NF)
-CREATE TABLE PORTFOLIO (
-    work_id      INT AUTO_INCREMENT PRIMARY KEY,
-    title        VARCHAR(150) NOT NULL,
-    work_type    VARCHAR(12)  NOT NULL,   -- Film / Series / Commercial / Runway / Photoshoot / Music_Video / Stage / Online / Other
-    role_played  VARCHAR(100) NULL,
-    work_year    SMALLINT     NOT NULL,
-    description  VARCHAR(500) NULL,
-    link_url     VARCHAR(300) NULL,       -- ลิงก์ผลงาน (ต้องขึ้นต้น http:// หรือ https://)
-    actor_id     INT NOT NULL,
-    CONSTRAINT ck_work_type CHECK (work_type IN
-        ('Film','Series','Commercial','Runway','Photoshoot','Music_Video','Stage','Online','Other')),
-    CONSTRAINT ck_work_year CHECK (work_year BETWEEN 1980 AND 2100),
-    CONSTRAINT fk_work_actor FOREIGN KEY (actor_id) REFERENCES ACTOR(actor_id) ON DELETE CASCADE,
-    INDEX idx_work_actor (actor_id)
 ) ENGINE=InnoDB;
